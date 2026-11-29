@@ -9,7 +9,7 @@ BASE_DIR = "/nemo"
 # -------------------- Django settings for NEMO --------------------
 # ------------------------------------------------------------------
 # Customize these to suit your needs. Documentation can be found at:
-# https://docs.djangoproject.com/en/3.2/ref/settings/
+# https://docs.djangoproject.com/en/5.2/ref/settings/
 
 # Core settings
 # DANGER: SETTING "DEBUG = True" ON A PRODUCTION SYSTEM IS EXTREMELY DANGEROUS.
@@ -61,7 +61,7 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "login"
 
 # -------------------- Date and time formats --------------------
-# See allowed formats at https://docs.djangoproject.com/en/3.2/ref/templates/builtins/#std:templatefilter-date
+# See allowed formats at https://docs.djangoproject.com/en/5.2/ref/templates/builtins/#std:templatefilter-date
 # Those formats are used ONLY IF USE_L10N = False (see below)
 DATETIME_FORMAT = "l, F jS, Y @ g:i A"
 SHORT_DATETIME_FORMAT = "m/d/Y @ g:i A"
