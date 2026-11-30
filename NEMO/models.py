@@ -1159,7 +1159,7 @@ class User(BaseModel, PermissionsMixin):
 
     def get_preferences(self) -> UserPreferences:
         if not self.preferences:
-            from NEMO.views.customization import RecurringChargesCustomization
+            from NEMO.views.customization import RecurringChargesCustomization, UserCustomization
 
             default_recurring_charges_reminder_days = RecurringChargesCustomization.get(
                 "recurring_charges_default_reminder_days"
@@ -1168,6 +1168,19 @@ class User(BaseModel, PermissionsMixin):
                 "recurring_charges_default_send_reminder_emails"
             )
             default_reservation_preferences = getattr(settings, "USER_RESERVATION_PREFERENCES_DEFAULT", False)
+            notification_defaults = {
+                "email_send_usage_reminders": "user_preference_default_usage_reminder_emails",
+                "email_send_reservation_reminders": "user_preference_default_reservation_reminder_emails",
+                "email_send_reservation_ending_reminders": "user_preference_default_reservation_ending_reminder_emails",
+            }
+            preference_defaults = {
+                preference: (
+                    EmailNotificationType.BOTH_EMAILS
+                    if UserCustomization.get_bool(customization)
+                    else EmailNotificationType.OFF
+                )
+                for preference, customization in notification_defaults.items()
+            }
             self.preferences = UserPreferences.objects.create(
                 attach_cancelled_reservation=default_reservation_preferences,
                 attach_created_reservation=default_reservation_preferences,
@@ -1177,6 +1190,7 @@ class User(BaseModel, PermissionsMixin):
                     if default_send_recurring_charges_reminder_emails
                     else EmailNotificationType.OFF
                 ),
+                **preference_defaults,
             )
             self.save()
         return self.preferences
