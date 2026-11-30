@@ -362,6 +362,9 @@ class UserCustomization(CustomizationBase):
     variables = {
         "default_user_training_not_required": "",
         "default_user_is_inactive": "",
+        "user_preference_default_usage_reminder_emails": "enabled",
+        "user_preference_default_reservation_reminder_emails": "enabled",
+        "user_preference_default_reservation_ending_reminder_emails": "enabled",
         "user_type_required": "",
         "user_list_active_only": "",
         "user_list_on_search_view": "enabled",
