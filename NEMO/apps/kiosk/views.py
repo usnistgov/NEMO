@@ -388,8 +388,8 @@ def kiosk_tool_usage_questions(
 @permission_required("NEMO.kiosk")
 @require_POST
 def tool_reservation(request, tool_id, user_id, back):
-    tool = Tool.objects.get(id=tool_id, visible=True)
     customer = User.objects.get(id=user_id)
+    tool = Tool.visible_to(customer).get(id=tool_id)
     project = Project.objects.get(id=request.POST["project_id"])
 
     dictionary = {
@@ -489,8 +489,8 @@ def category_choices(request, category, user_id):
 @require_GET
 def tool_information(request, tool_id, user_id, back):
     virtual_inputs = request.GET.get("virtual_inputs") != "false"
-    tool = Tool.objects.get(id=tool_id, visible=True)
     customer = User.objects.get(id=user_id)
+    tool = Tool.visible_to(customer).get(id=tool_id)
     current_usage_event = tool.get_current_usage_event()
     wait_list = tool.current_wait_list()
     user_wait_list_entry = wait_list.filter(user=user_id).first()
@@ -607,8 +607,8 @@ def get_badge_reader(request) -> BadgeReader:
 @permission_required("NEMO.kiosk")
 @require_POST
 def tool_report_problem(request, tool_id, user_id, back):
-    tool = Tool.objects.get(id=tool_id, visible=True)
     customer = User.objects.get(id=user_id)
+    tool = Tool.visible_to(customer).get(id=tool_id)
 
     dictionary = {
         "tool": tool,
@@ -689,8 +689,8 @@ def report_problem(request):
 @permission_required("NEMO.kiosk")
 @require_POST
 def tool_post_comment(request, tool_id, user_id, back):
-    tool = Tool.objects.get(id=tool_id, visible=True)
     customer = User.objects.get(id=user_id)
+    tool = Tool.visible_to(customer).get(id=tool_id)
 
     dictionary = {
         "tool": tool,
@@ -730,7 +730,7 @@ def post_comment(request):
 
 
 def get_categories_and_tools_dictionary(customer: User, categories=None, tool_names=None) -> Dict:
-    tools = Tool.objects.filter(visible=True)
+    tools = Tool.visible_to(customer)
     tool_in_category_filter = Q()  # filter for tools displayed at this root level
     if tool_names:
         # We are displaying selected tools at the root level
@@ -754,10 +754,10 @@ def get_categories_and_tools_dictionary(customer: User, categories=None, tool_na
         category
         for category in tool_categories
         if not customer.is_staff
-        and not Tool.objects.filter(visible=True, _category=category, id__in=tool_ids_user_is_qualified).exists()
+        and not Tool.visible_to(customer).filter(_category=category, id__in=tool_ids_user_is_qualified).exists()
     ]
     tools_in_this_category = (
-        list(Tool.objects.filter(visible=True).filter(tool_in_category_filter)) if tool_in_category_filter else []
+        list(Tool.visible_to(customer).filter(tool_in_category_filter)) if tool_in_category_filter else []
     )
     return {
         "selected_category": categories[0] if categories and len(categories) == 1 else None,

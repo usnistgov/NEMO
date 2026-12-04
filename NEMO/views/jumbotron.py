@@ -36,6 +36,10 @@ def jumbotron_content(request):
     tool_categories = request.GET.getlist("category", [])
     reservations = quiet_int(request.GET.get("reservations"), 0)
 
+    visible_tools = Tool.objects.filter(visible=Tool.Visibility.VISIBLE)
+    visible_tool_filter = Q(tool__parent_tool__isnull=True, tool__in=visible_tools) | Q(
+        tool__parent_tool__in=visible_tools
+    )
     tool_category_filter = Q()
     if tool_categories:
         for category in tool_categories:
@@ -64,6 +68,7 @@ def jumbotron_content(request):
                 end__gt=timezone.now(),
                 end__lte=timezone.now() + timedelta(days=1),
             )
+            .filter(Q(tool__isnull=True) | visible_tool_filter)
             .filter(tool_category_filter)
             .order_by("start")
             .prefetch_related("tool", "area", "resource")
@@ -89,6 +94,7 @@ def jumbotron_content(request):
                 shortened=False,
                 **time_filters,
             )
+            .filter(Q(tool__isnull=True) | visible_tool_filter)
             .filter(tool_category_filter)
             .order_by("start")[:reservations]
             .prefetch_related("user", "tool", "area")
@@ -96,6 +102,7 @@ def jumbotron_content(request):
     if dictionary["display_usage"]:
         dictionary["usage_events"] = (
             UsageEvent.objects.filter(end=None)
+            .filter(visible_tool_filter)
             .filter(tool_category_filter)
             .prefetch_related("operator", "user", "tool")
         )
@@ -110,8 +117,8 @@ def jumbotron_content(request):
                 dictionary.get("alerts") or dictionary.get("disabled_resources") or dictionary.get("scheduled_outages")
             ),
             bool(Area.objects.exists() and dictionary.get("display_occupancy")),
-            bool(Tool.objects.exists() and dictionary.get("display_reservations")),
-            bool(Tool.objects.exists() and dictionary.get("display_usage")),
+            bool(visible_tools.exists() and dictionary.get("display_reservations")),
+            bool(visible_tools.exists() and dictionary.get("display_usage")),
         ]
     )
     return render(request, "jumbotron/jumbotron_content.html", dictionary)

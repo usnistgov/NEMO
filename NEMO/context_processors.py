@@ -30,7 +30,7 @@ def base_context(request):
     except:
         request.session["no_header"] = False
     try:
-        tools_exist = Tool.objects.filter(visible=True).exists()
+        tools_exist = Tool.visible_to(user).exists()
     except:
         tools_exist = False
     try:

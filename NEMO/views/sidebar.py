@@ -15,11 +15,11 @@ def refresh_sidebar_icons(request, item_type=None):
     tool_summary = []
     item_type = ReservationItemType(item_type)
     if item_type == ReservationItemType.NONE:
-        tool_summary = create_tool_summary()
+        tool_summary = create_tool_summary(user=request.user)
         area_summary = create_area_summary()
     elif item_type == ReservationItemType.AREA:
         area_summary = create_area_summary()
     elif item_type == ReservationItemType.TOOL:
-        tool_summary = create_tool_summary()
+        tool_summary = create_tool_summary(user=request.user)
 
     return render(request, "refresh_sidebar_icons.html", {"tool_summary": tool_summary, "area_summary": area_summary})

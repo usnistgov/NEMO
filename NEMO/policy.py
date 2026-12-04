@@ -192,8 +192,8 @@ class DefaultNEMOPolicy(BaseNEMOPolicy):
         site_title = ApplicationCustomization.get("site_title")
 
         # The tool must be visible (or the parent if it's a child tool) to users.
-        visible = tool.parent_tool.visible if tool.is_child_tool() else tool.visible
-        if not visible:
+        visible_tool = tool.parent_tool if tool.is_child_tool() else tool
+        if not visible_tool.is_visible_to(operator):
             return HttpResponseBadRequest("This tool is currently hidden from users.")
 
         # The tool must be operational.

@@ -1365,7 +1365,7 @@ def set_default_session_variable(
     return variable_value
 
 
-def get_object_or_404_from_queryset(queryset: QuerySetType[Any]) -> Optional[Any]:
+def get_object_or_404_from_queryset(queryset: QuerySetType) -> Optional[Any]:
     instance = queryset.first()
     if instance is None:
         raise Http404("No %s matches the given query." % queryset.model._meta.object_name)

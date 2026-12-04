@@ -76,7 +76,7 @@ def calendar(request, item_type=None, item_id=None):
         else:
             return redirect("choose_item", "view_calendar")
 
-    tools = Tool.objects.filter(visible=True).only("name", "_category", "parent_tool_id").order_by("_category", "name")
+    tools = Tool.visible_to(user).only("name", "_category", "parent_tool_id").order_by("_category", "name")
     areas = Area.objects.filter(requires_reservation=True).only("name")
 
     # We want to remove areas the user doesn't have access to

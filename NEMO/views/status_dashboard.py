@@ -353,13 +353,13 @@ def area_tree_helper(
     yield "out"
 
 
-def create_tool_summary(tooltip_info=False, tool_categories=None):
+def create_tool_summary(tooltip_info=False, tool_categories=None, user=None):
     category_filter = Q()
     if tool_categories:
         for category in tool_categories:
             category_filter |= Q(_category__istartswith=category)
     tools = (
-        Tool.objects.filter(visible=True)
+        Tool.visible_to(user)
         .filter(category_filter)
         .prefetch_related(
             "_primary_owner",
@@ -368,15 +368,12 @@ def create_tool_summary(tooltip_info=False, tool_categories=None):
             Prefetch("_requires_area_access", queryset=Area.objects.all().only("name")),
         )
     )
-    tasks = Task.objects.filter(cancelled=False, resolved=False, tool__visible=True, tool__in=tools)
+    tasks = Task.objects.filter(cancelled=False, resolved=False, tool__in=tools)
     unavailable_resources = Resource.objects.filter(available=False).prefetch_related(
         "fully_dependent_tools", "partially_dependent_tools"
     )
-    # also check for visibility on the parent if there is one (alternate tool are hidden)
     usage_events = (
-        UsageEvent.objects.filter(Q(end=None, tool__visible=True) | Q(end=None, tool__parent_tool__visible=True))
-        .filter(tool__in=tools)
-        .prefetch_related("operator", "user", "tool")
+        UsageEvent.objects.filter(end=None).filter(tool__in=tools).prefetch_related("operator", "user", "tool")
     )
     scheduled_outages = ScheduledOutage.objects.filter(
         start__lte=timezone.now(), end__gt=timezone.now(), area__isnull=True
@@ -533,20 +530,20 @@ def merge(tools, tasks, unavailable_resources, usage_events, scheduled_outages, 
         result[event.tool.tool_or_parent_id()]["operator_is_any_part_of_staff"] = event.operator.is_any_part_of_staff
         result[event.tool.tool_or_parent_id()]["operator_is_service_personnel"] = event.operator.is_service_personnel
     for resource in unavailable_resources:
-        for tool in resource.fully_dependent_tools.filter(visible=True):
+        for tool in resource.fully_dependent_tools.all():
             if tool.id in result:
                 result[tool.id]["required_resource_is_unavailable"] = True
-        for tool in resource.partially_dependent_tools.filter(visible=True):
+        for tool in resource.partially_dependent_tools.all():
             if tool.id in result:
                 result[tool.id]["nonrequired_resource_is_unavailable"] = True
     for outage in scheduled_outages:
         if outage.tool_id and outage.tool.visible and outage.tool_id in result:
             result[outage.tool_id]["scheduled_outage"] = True
         elif outage.resource_id:
-            for t in outage.resource.fully_dependent_tools.filter(visible=True):
+            for t in outage.resource.fully_dependent_tools.all():
                 if t.id in result:
                     result[t.id]["scheduled_outage"] = True
-            for t in outage.resource.partially_dependent_tools.filter(visible=True):
+            for t in outage.resource.partially_dependent_tools.all():
                 if t.id in result:
                     result[t.id]["scheduled_partial_outage"] = True
     return result

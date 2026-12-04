@@ -22,7 +22,7 @@ from NEMO.views.customization import CalendarCustomization
 @require_GET
 def choose_item(request, next_page):
     user: User = request.user
-    tools = Tool.objects.filter(visible=True).order_by("_category", "name")
+    tools = Tool.visible_to(user).order_by("_category", "name")
     dictionary: Dict[str, Any] = {
         "tools": list(tools),
         "areas": [],

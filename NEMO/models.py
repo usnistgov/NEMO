@@ -20,7 +20,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.validators import MinValueValidator, validate_comma_separated_integer_list
 from django.db import connections, models, transaction
-from django.db.models import BooleanField, Case, Exists, IntegerChoices, OuterRef, Q, Value, When
+from django.db.models import BooleanField, Case, Exists, IntegerChoices, OuterRef, Q, QuerySet, Value, When
 from django.db.models.manager import Manager
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
@@ -1284,6 +1284,11 @@ class UserCalendarToolList(BaseModel):
 
 
 class Tool(SerializationByNameModel):
+    class Visibility(IntegerChoices):
+        HIDDEN = 0, "Hidden"
+        VISIBLE = 1, "Visible"
+        STAFF_ONLY = 2, "Visible to staff"
+
     class OperationMode(object):
         REGULAR = 0
         WAIT_LIST = 1
@@ -1300,7 +1305,9 @@ class Tool(SerializationByNameModel):
         on_delete=models.CASCADE,
         limit_choices_to={"parent_tool__isnull": True},
     )
-    visible = models.BooleanField(default=True, help_text="Specifies whether this tool is visible to users.")
+    visible = models.IntegerField(
+        choices=Visibility.choices, default=Visibility.VISIBLE, help_text="Specifies who can see this tool."
+    )
     _description = models.TextField(
         db_column="description",
         verbose_name="description",
@@ -2071,6 +2078,26 @@ class Tool(SerializationByNameModel):
     def abuse_weight(self, value):
         self.raise_setter_error_if_child_tool("abuse_weight")
         self._abuse_weight = value
+
+    @classmethod
+    def visible_to(cls, user: User | None) -> QuerySet[Tool, Tool]:
+        visibility_filter = Q(visible=cls.Visibility.VISIBLE)
+        if user:
+            if user.is_any_part_of_staff:
+                visibility_filter |= Q(visible=cls.Visibility.STAFF_ONLY)
+            elif user.pk is not None:
+                visibility_filter |= Q(visible=cls.Visibility.STAFF_ONLY, pk__in=user.staff_for_tools.values("pk"))
+        return cls.objects.filter(visibility_filter)
+
+    def is_visible_to(self, user: User | None) -> bool:
+        return self.visible == self.Visibility.VISIBLE or (
+            self.visible == self.Visibility.STAFF_ONLY
+            and user is not None
+            and (
+                user.is_any_part_of_staff
+                or (user.pk is not None and self.pk is not None and self._staff.filter(pk=user.pk).exists())
+            )
+        )
 
     def get_calendar_usage_color(self):
         from NEMO.views.customization import CalendarCustomization

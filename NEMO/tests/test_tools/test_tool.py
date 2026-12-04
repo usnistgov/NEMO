@@ -20,11 +20,86 @@ from NEMO.models import (
     UsageEvent,
     User,
 )
+from NEMO.policy import DefaultNEMOPolicy
 from NEMO.tests.test_utilities import NEMOTestCaseMixin, create_user_and_project
 
 tool: Optional[Tool] = None
 alternate_tool: Optional[Tool] = None
 area_door: Optional[Door] = None
+
+
+class ToolVisibilityTestCase(NEMOTestCaseMixin, TestCase):
+    def test_visibility_choices_for_staff_and_users(self):
+        public = Tool.objects.create(name="public", visible=Tool.Visibility.VISIBLE)
+        hidden = Tool.objects.create(name="hidden", visible=Tool.Visibility.HIDDEN)
+        staff_only = Tool.objects.create(name="staff only", visible=Tool.Visibility.STAFF_ONLY)
+        user = User.objects.create(username="visibility_user")
+        staff = User.objects.create(username="visibility_staff", is_staff=True)
+        for value, expected in ((True, public), (1, public), (False, hidden), (0, hidden)):
+            self.assertCountEqual(Tool.objects.filter(visible=value), [expected])
+        self.assertCountEqual(Tool.visible_to(user), [public])
+        self.assertCountEqual(Tool.visible_to(staff), [public, staff_only])
+        self.assertFalse(hidden.is_visible_to(staff))
+        self.assertFalse(staff_only.is_visible_to(user))
+        self.assertTrue(staff_only.is_visible_to(staff))
+
+    def test_assigned_tool_staff_visibility(self):
+        public = Tool.objects.create(name="public", visible=Tool.Visibility.VISIBLE)
+        assigned = Tool.objects.create(name="assigned", visible=Tool.Visibility.STAFF_ONLY)
+        other = Tool.objects.create(name="other", visible=Tool.Visibility.STAFF_ONLY)
+        hidden = Tool.objects.create(name="hidden", visible=Tool.Visibility.HIDDEN)
+        user = User.objects.create(username="tool_staff")
+        assigned._staff.add(user)
+        hidden._staff.add(user)
+        with self.assertNumQueries(1):
+            self.assertCountEqual(Tool.visible_to(user), [public, assigned])
+        self.assertTrue(assigned.is_visible_to(user))
+        self.assertFalse(other.is_visible_to(user))
+        self.assertFalse(hidden.is_visible_to(user))
+        self.assertCountEqual(Tool.visible_to(None), [public])
+        self.assertFalse(assigned.is_visible_to(None))
+
+    def test_alternate_enable_uses_parent_staff_assignment(self):
+        parent = Tool.objects.create(name="parent", visible=Tool.Visibility.STAFF_ONLY)
+        alternate = Tool.objects.create(name="alternate", parent_tool=parent, visible=Tool.Visibility.HIDDEN)
+        user = User.objects.create(username="alternate_staff")
+        policy = DefaultNEMOPolicy()
+        response = policy.check_to_enable_tool(alternate, user, user, None, False)
+        self.assertContains(response, "This tool is currently hidden from users.", status_code=400)
+        parent._staff.add(user)
+        response = policy.check_to_enable_tool(alternate, user, user, None, False)
+        self.assertNotIn(b"This tool is currently hidden from users.", response.content)
+
+    def test_staff_can_enable_staff_only_parent_and_alternate(self):
+        parent = Tool.objects.create(name="staff parent", visible=Tool.Visibility.STAFF_ONLY, _operational=True)
+        alternate = Tool.objects.create(name="staff alternate", parent_tool=parent)
+        assigned, project = create_user_and_project()
+        staff, staff_project = create_user_and_project(is_staff=True)
+        ordinary, ordinary_project = create_user_and_project()
+        parent._staff.add(assigned)
+        for user in (assigned, staff, ordinary):
+            user.training_required = False
+            user.save()
+        ordinary.qualifications.add(parent)
+
+        for target in (parent, alternate):
+            for user, user_project in ((assigned, project), (staff, staff_project), (ordinary, ordinary_project)):
+                with self.subTest(tool=target.name, user=user.username):
+                    self.login_as(user)
+                    response = self.client.post(
+                        reverse("enable_tool", args=[target.pk, user.pk, user_project.pk, "false"])
+                    )
+                    if user == ordinary:
+                        self.assertContains(response, "This tool is currently hidden from users.", status_code=400)
+                        self.assertFalse(UsageEvent.objects.filter(tool=target, operator=user).exists())
+                    else:
+                        self.assertEqual(response.status_code, 200, response.content.decode())
+                        self.assertTrue(
+                            UsageEvent.objects.filter(tool=target, operator=user, end__isnull=True).exists()
+                        )
+                        usage = UsageEvent.objects.get(tool=target, operator=user, end__isnull=True)
+                        usage.end = timezone.now()
+                        usage.save()
 
 
 class ToolTestCase(NEMOTestCaseMixin, TestCase):
@@ -69,7 +144,7 @@ class ToolTestCase(NEMOTestCaseMixin, TestCase):
             "_policy_off_start_time": "5:00 PM",
             "_policy_off_end_time": "4:00 PM",
             "_policy_off_weekend": True,
-            "visible": True,
+            "visible": "1",
             "_operation_mode": Tool.OperationMode.REGULAR,
             "_properties": "{}",
         }
@@ -81,7 +156,7 @@ class ToolTestCase(NEMOTestCaseMixin, TestCase):
         alternate_tool_data = {
             "name": "alt_test_tool",
             "parent_tool": tool.id,
-            "visible": True,
+            "visible": "1",
             "_operation_mode": Tool.OperationMode.REGULAR,
             "_properties": "{}",
             "_abuse_weight": 1,

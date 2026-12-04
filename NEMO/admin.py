@@ -871,9 +871,9 @@ class ConfigurationAdmin(admin.ModelAdmin):
     actions = [duplicate_configuration]
     autocomplete_fields = ["tool"]
 
-    @admin.display(ordering="tool__visible", boolean=True, description="Tool visible")
+    @admin.display(ordering="tool__visible", description="Tool visibility")
     def is_tool_visible(self, obj: Configuration):
-        return obj.tool.visible
+        return obj.tool.get_visible_display()
 
 
 @register(ConfigurationHistory)
@@ -2408,9 +2408,9 @@ class ToolCredentialsAdmin(ModelAdminRedirectMixin, admin.ModelAdmin):
     def get_tool_category(self, obj: ToolCredentials) -> str:
         return obj.tool._category
 
-    @admin.display(ordering="tool__visible", boolean=True, description="Tool visible")
+    @admin.display(ordering="tool__visible", description="Tool visibility")
     def is_tool_visible(self, obj: Configuration):
-        return obj.tool.visible
+        return obj.tool.get_visible_display()
 
 
 @register(StaffAssistanceRequest)

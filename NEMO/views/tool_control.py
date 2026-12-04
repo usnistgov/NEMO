@@ -77,7 +77,7 @@ def tool_control(request, item_type="tool", tool_id=None):
     # The tool-choice sidebar is not available for mobile devices, so redirect the user to choose a tool to view.
     if request.device == "mobile" and tool_id is None:
         return redirect("choose_item", next_page="tool_control")
-    tools = Tool.objects.filter(visible=True).order_by("_category", "name")
+    tools = Tool.visible_to(user).order_by("_category", "name")
     dictionary = {"tools": tools, "selected_tool": tool_id}
     # The tool-choice sidebar only needs to be rendered for desktop devices, not mobile devices.
     if request.device == "desktop":
@@ -93,7 +93,7 @@ def tool_status(request, tool_id):
 
     user: User = request.user
     tool = get_object_or_404_from_queryset(
-        Tool.objects.filter(id=tool_id, visible=True).prefetch_related("qualification_set__user")
+        Tool.visible_to(user).filter(id=tool_id).prefetch_related("qualification_set__user")
     )
     current_usage_event = tool.get_current_usage_event()
     user_is_qualified = tool.user_set.filter(id=user.id).exists()
