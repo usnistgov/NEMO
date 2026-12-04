@@ -57,6 +57,7 @@ from NEMO.views.calendar import shorten_reservation
 from NEMO.views.customization import (
     EmailsCustomization,
     InterlockCustomization,
+    ProjectsAccountsCustomization,
     ToolControlCustomization,
     ToolCustomization,
     get_media_file_contents,
@@ -226,11 +227,17 @@ def tool_config_history(request, tool_id):
 @require_POST
 def usage_data_history(request, tool_id):
     """This method return a dictionary of headers and rows containing run_data information for Usage Events"""
+    user_is_staff = request.user.is_any_part_of_staff
+    if ToolControlCustomization.get_bool("tool_control_hide_data_history_users") and not user_is_staff:
+        return HttpResponseForbidden("You do not have permission to view usage data history.")
+
     csv_export = request.POST.get("csv")
     start, end = extract_optional_beginning_and_end_times(request.POST)
     last = request.POST.get("data_history_last")
     user_id = request.POST.get("data_history_user_id")
-    show_project_info = request.POST.get("show_project_info")
+    show_project_info = request.POST.get("show_project_info") and (
+        not ProjectsAccountsCustomization.get_bool("project_hide_project_info") or user_is_staff
+    )
 
     if not last and not start and not end:
         # Default to last 25 records

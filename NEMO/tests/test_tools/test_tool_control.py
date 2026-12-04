@@ -1,4 +1,7 @@
+import csv
+import json
 from datetime import timedelta
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from django.http import HttpResponse
@@ -378,3 +381,91 @@ class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
         csv_response = self.client.post(url, {"csv": "all", "show_project_info": "true"})
         self.assertEqual(csv_response.status_code, 200)
         self.assertEqual(csv_response["Content-Type"], "text/csv")
+
+
+class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
+    def setUp(self):
+        self.addCleanup(CustomizationBase.invalidate_cache)
+        CustomizationBase.invalidate_cache()
+        account = Account.objects.create(name="Privacy Account")
+        self.project = Project.objects.create(name="Private Project", account=account)
+        self.tool = Tool.objects.create(name="History Tool", _operational=True)
+        self.viewer = User.objects.create(username="viewer", first_name="History", last_name="Viewer")
+        self.owner = User.objects.create(username="owner", first_name="Event", last_name="Owner")
+        self.staff = User.objects.create(
+            username="history_staff", first_name="History", last_name="Staff", is_staff=True
+        )
+        now = timezone.now()
+        UsageEvent.objects.create(
+            user=self.owner,
+            operator=self.staff,
+            project=self.project,
+            tool=self.tool,
+            start=now - timedelta(hours=1),
+            end=now,
+            pre_run_data=json.dumps({"pre": {"title": "Pre answer", "type": "text", "user_input": "pre-secret"}}),
+            run_data=json.dumps({"post": {"title": "Post answer", "type": "text", "user_input": "post-secret"}}),
+        )
+        self.url = reverse("usage_data_history", kwargs={"tool_id": self.tool.id})
+
+    def set_privacy(self, history, project):
+        for name, enabled in (
+            ("tool_control_hide_data_history_users", history),
+            ("project_hide_project_info", project),
+        ):
+            Customization.objects.update_or_create(name=name, defaults={"value": "enabled" if enabled else ""})
+        CustomizationBase.invalidate_cache()
+
+    def test_hidden_history_rejects_direct_posts_for_nonstaff(self):
+        self.set_privacy(history=True, project=False)
+        self.login_as(self.viewer)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true", "data_history_user_id": self.owner.id}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotContains(response, "Event Owner", status_code=403)
+                self.assertNotContains(response, "pre-secret", status_code=403)
+                self.assertNotContains(response, "post-secret", status_code=403)
+
+    def test_project_visibility_for_direct_posts_and_csv(self):
+        for hidden, actor, visible in (
+            (False, "viewer", True),
+            (True, "viewer", False),
+            (True, "staff", True),
+        ):
+            self.set_privacy(history=False, project=hidden)
+            self.login_as(getattr(self, actor))
+            for export in (None, "all", "pre", "run"):
+                with self.subTest(hidden=hidden, actor=actor, export=export):
+                    data = {"show_project_info": "true"}
+                    if export:
+                        data["csv"] = export
+                    response = self.client.post(self.url, data)
+                    self.assertEqual(response.status_code, 200)
+                    content = response.content.decode()
+                    self.assertIn("Event Owner", content)
+                    if export:
+                        rows = list(csv.reader(StringIO(content)))
+                        self.assertEqual(len(rows), 2)
+                        self.assertEqual("Project" in rows[0], visible)
+                    self.assertEqual(self.project.name in content, visible)
+
+    def test_staff_can_access_hidden_history_with_project_info(self):
+        self.set_privacy(history=True, project=True)
+        self.login_as(self.staff)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true"}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Event Owner")
+                self.assertContains(response, self.project.name)
+                if export:
+                    rows = list(csv.reader(StringIO(response.content.decode())))
+                    self.assertEqual(len(rows), 2)
+                    self.assertIn("Project", rows[0])
