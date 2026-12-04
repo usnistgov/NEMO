@@ -126,13 +126,13 @@ from NEMO.serializers import (
     UserTypeSerializer,
 )
 from NEMO.templatetags.custom_tags_and_filters import app_version
+from NEMO.views.documents import is_protected_media_path, normalize_media_path
 from NEMO.typing import QuerySetType
 from NEMO.utilities import export_format_datetime, load_properties_schemas, remove_duplicates
 from NEMO.views.api_billing import (
     BillingFilterForm,
     get_billing_charges,
 )
-from NEMO.constants import MEDIA_PROTECTED
 from NEMO.views.customization import ApplicationCustomization
 from NEMO.views.qualifications import disqualify, qualify
 from NEMO.policy import policy_class as policy
@@ -1277,15 +1277,15 @@ class MediaAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, path, *args, **kwargs):
-        clean_path = unquote(path)
+        clean_path = normalize_media_path(unquote(path))
         user: User = request.user
-        if clean_path.startswith(MEDIA_PROTECTED) and not user.is_any_part_of_staff:
+        if is_protected_media_path(clean_path) and not user.is_any_part_of_staff:
             return HttpResponseForbidden()
         if not clean_path or not default_storage.exists(clean_path):
             return HttpResponseNotFound()
         # Guess the MIME type of the media file from its extension.
         # This is good enough since those files are ours, and we typically use the correct extensions.
-        mimetype, encoding = mimetypes.guess_type(path, strict=True)
+        mimetype, encoding = mimetypes.guess_type(clean_path, strict=True)
         if not mimetype:
             return HttpResponseBadRequest()
         return FileResponse(default_storage.open(clean_path), content_type=mimetype)

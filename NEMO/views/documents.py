@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import posixpath
 import zipfile
 from typing import List
 
@@ -11,13 +12,26 @@ from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbid
 from django.shortcuts import get_object_or_404, render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET, require_POST
+from django.views.static import serve
 
+from NEMO.constants import MEDIA_PROTECTED
 from NEMO.models import BaseDocumentModel
-from NEMO.utilities import (
-    export_format_datetime,
-    supported_embedded_pdf_extensions,
-    supported_embedded_video_extensions,
-)
+from NEMO.utilities import export_format_datetime
+
+
+def normalize_media_path(path) -> str:
+    return posixpath.normpath(path.replace("\\", "/")).lstrip("/") if path else ""
+
+
+def is_protected_media_path(path):
+    return path.split("/", 1)[0] == MEDIA_PROTECTED
+
+
+def serve_media(request, path, document_root):
+    clean_path: str = normalize_media_path(path)
+    if is_protected_media_path(clean_path) and not request.user.is_any_part_of_staff:
+        return HttpResponseForbidden()
+    return serve(request, clean_path, document_root=document_root)
 
 
 @login_required

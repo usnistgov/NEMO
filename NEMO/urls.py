@@ -632,7 +632,7 @@ urlpatterns += [
     ),
     re_path(
         r"^media/(?P<path>.*)$",
-        login_required(xframe_options_sameorigin(serve)),
+        login_required(xframe_options_sameorigin(documents.serve_media)),
         {"document_root": settings.MEDIA_ROOT},
         name="media",
     ),
