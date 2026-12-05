@@ -3,6 +3,7 @@ from typing import List, Set
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import F, Q, QuerySet
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -151,6 +152,20 @@ def adjustment_requests(request, status: int):
     return render(request, "requests/adjustment_requests/adjustment_requests.html", dictionary)
 
 
+def authorized_charge(type_id, object_id, user, original_item):
+    try:
+        content_type = ContentType.objects.get_for_id(type_id)
+        model = content_type.model_class()
+        if model is None or not issubclass(model, BillableItemMixin):
+            return None
+        item = model.objects.get(pk=object_id)
+    except (ObjectDoesNotExist, ValueError, TypeError):
+        return None
+    if item == original_item or item.can_be_adjusted(user):
+        return item
+    return None
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def create_adjustment_request(request, request_id=None, item_type_id=None, item_id=None):
@@ -158,18 +173,18 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
     if not AdjustmentRequestsCustomization.are_adjustment_requests_enabled_for_user(user):
         return HttpResponseBadRequest("Adjustment requests are not enabled")
 
-    try:
-        adjustment_request = AdjustmentRequest.objects.get(id=request_id)
-    except AdjustmentRequest.DoesNotExist:
-        adjustment_request = AdjustmentRequest()
-
-    try:
-        item_type = ContentType.objects.get_for_id(item_type_id)
-        adjustment_request.item = item_type.get_object_for_this_type(pk=item_id)
-    except ContentType.DoesNotExist:
-        pass
-
+    adjustment_request = get_object_or_404(AdjustmentRequest, id=request_id) if request_id else AdjustmentRequest()
     edit = bool(adjustment_request.id)
+    if edit and adjustment_request.creator != user and user not in adjustment_request.reviewers():
+        return HttpResponseBadRequest("You are not allowed to edit this request.")
+
+    original_item = adjustment_request.item if edit else None
+
+    if item_type_id:
+        item = authorized_charge(item_type_id, item_id, user, original_item)
+        if not item:
+            return HttpResponseBadRequest("You are not allowed to select this charge.")
+        adjustment_request.item = item
     initial_data = {"creator": adjustment_request.creator if edit else user}
     # set those initial properties on the form if we just changed the charge
     item_changed = bool(item_type_id)
@@ -194,11 +209,11 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
     item_id = form.data.get("item_id") if form.is_bound else None
 
     # charge from the form always has priority
-    charge: BillableItemMixin = (
-        ContentType.objects.get_for_id(item_type).get_object_for_this_type(pk=item_id)
-        if item_type and item_id
-        else adjustment_request.item
-    )
+    charge: BillableItemMixin = adjustment_request.item
+    if item_type and item_id:
+        charge = authorized_charge(item_type, item_id, user, original_item)
+        if not charge:
+            return HttpResponseBadRequest("You are not allowed to select this charge.")
 
     # Find the customer:
     # 1. We have a charge, the customer is the customer of the charge
@@ -223,8 +238,6 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
                 errors.append("You are not allowed to edit deleted requests.")
             if adjustment_request.status != RequestStatus.PENDING:
                 errors.append("Only pending requests can be modified.")
-            if adjustment_request.creator != user and user not in adjustment_request.reviewers():
-                errors.append("You are not allowed to edit this request.")
 
         # add errors to the form for better display
         for error in errors:

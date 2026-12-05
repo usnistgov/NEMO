@@ -1,5 +1,6 @@
 from calendar import monthrange
 from datetime import datetime
+from unittest.mock import patch
 
 from dateutil.relativedelta import relativedelta
 from django.contrib.contenttypes.models import ContentType
@@ -15,17 +16,74 @@ from NEMO.models import (
     RequestMessage,
     RequestStatus,
     Tool,
+    TrainingSession,
     UsageEvent,
     User,
 )
 from NEMO.tests.test_utilities import NEMOTestCaseMixin, create_user_and_project
 from NEMO.utilities import RecurrenceFrequency, beginning_of_next_day, beginning_of_the_day
+from NEMO.views.adjustment_requests import authorized_charge
 from NEMO.views.customization import AdjustmentRequestsCustomization
 
 
 class AdjustmentRequestTestCase(NEMOTestCaseMixin, TestCase):
     def setUp(self) -> None:
         AdjustmentRequestsCustomization.set("adjustment_requests_enabled", "enabled")
+
+    def test_authorized_charge_accepts_other_billable_types(self):
+        user, project = create_user_and_project()
+        training = TrainingSession.objects.create(
+            trainer=user, trainee=user, project=project, tool=Tool.objects.create(name="tool"), duration=30, type=0
+        )
+        training_type = ContentType.objects.get_for_model(training)
+        with patch.object(TrainingSession, "can_be_adjusted", return_value=True):
+            self.assertEqual(authorized_charge(training_type.id, training.id, user, None), training)
+        self.assertEqual(authorized_charge(training_type.id, training.id, user, training), training)
+        self.assertIsNone(authorized_charge(training_type.id, training.id, user, None))
+        self.assertIsNone(authorized_charge(ContentType.objects.get_for_model(user).id, user.id, user, None))
+
+    def test_charge_and_request_authorization(self):
+        AdjustmentRequestsCustomization.set("adjustment_requests_tool_usage_enabled", "enabled")
+        owner, project = create_user_and_project()
+        attacker = User.objects.create(username="attacker", first_name="Attack", last_name="User")
+        tool = Tool.objects.create(name="tool")
+        charge = UsageEvent.objects.create(
+            user=owner,
+            operator=owner,
+            project=project,
+            tool=tool,
+            start=timezone.now() - relativedelta(hours=1),
+            end=timezone.now(),
+        )
+        charge_type = ContentType.objects.get_for_model(charge)
+        existing = AdjustmentRequest.objects.create(creator=owner, description="private description", item=charge)
+        self.login_as(owner)
+        self.assertEqual(self.client.get(reverse("edit_adjustment_request", args=[existing.id])).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("create_adjustment_request", args=[charge_type.id, charge.id])).status_code, 200
+        )
+        self.login_as(attacker)
+        for method in (self.client.get, self.client.post):
+            self.assertEqual(method(reverse("edit_adjustment_request", args=[existing.id])).status_code, 400)
+            self.assertEqual(
+                method(reverse("create_adjustment_request", args=[charge_type.id, charge.id])).status_code, 400
+            )
+        data = {"item_type": charge_type.id, "item_id": charge.id, "description": "forged", "waive": "on"}
+        response = self.client.post(reverse("create_adjustment_request"), data)
+        self.assertEqual(response.status_code, 400)
+        own_request = AdjustmentRequest.objects.create(creator=attacker, description="own request")
+        self.assertEqual(
+            self.client.get(
+                reverse("edit_adjustment_request", args=[own_request.id, charge_type.id, charge.id])
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(reverse("edit_adjustment_request", args=[own_request.id]), data).status_code, 400
+        )
+        own_request.refresh_from_db()
+        self.assertIsNone(own_request.item)
+        self.assertEqual(AdjustmentRequest.objects.count(), 2)
 
     def test_enable_adjustment_requests(self):
         AdjustmentRequestsCustomization.set("adjustment_requests_enabled", "")
@@ -243,11 +301,11 @@ class AdjustmentRequestTestCase(NEMOTestCaseMixin, TestCase):
             data["deny_request"] = deny_request
         response = self.client.post(reverse("edit_adjustment_request", args=[adjustment_request.id]), data=data)
         # regular user cannot edit request they didn't create
-        self.assertContains(response, "You are not allowed to edit this request.")
+        self.assertContains(response, "You are not allowed to edit this request.", status_code=400)
         staff = self.login_as_staff()
         response = self.client.post(reverse("edit_adjustment_request", args=[adjustment_request.id]), data=data)
         # regular staff cannot either
-        self.assertContains(response, "You are not allowed to edit this request.")
+        self.assertContains(response, "You are not allowed to edit this request.", status_code=400)
         # reviewer can
         self.login_as(reviewer)
         response = self.client.post(reverse("edit_adjustment_request", args=[adjustment_request.id]), data=data)
