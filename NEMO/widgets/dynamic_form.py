@@ -979,7 +979,7 @@ class DynamicForm:
 
     def _report_problems(self, usage_event: UsageEvent, run_data_json: dict, request):
         for question in self.questions:
-            input_data = run_data_json[question.name] if question.name in run_data_json else {}
+            input_data = run_data_json.get(question.name) or {}
             if isinstance(question, PostUsageRadioReportProblemQuestion):
                 if "user_input" in input_data and input_data["user_input"] == "true":
                     from NEMO.views.tasks import save_task
@@ -1151,7 +1151,7 @@ def withdraw_consumable_for_question(question, input_data, customer, merchant, p
 def get_counter_value_for_question(question, input_data, counter_question):
     additional_value = 0
     if isinstance(question, (PostUsageNumberFieldQuestion, PostUsageFloatFieldQuestion)):
-        if question.name == counter_question and "user_input" in input_data and input_data["user_input"]:
+        if question.name == counter_question and input_data and input_data.get("user_input"):
             if isinstance(input_data["user_input"], dict):
                 for user_input in input_data["user_input"].values():
                     if question.name in user_input and user_input[question.name]:
