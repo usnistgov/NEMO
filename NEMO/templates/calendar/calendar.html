@@ -750,7 +750,7 @@ function login_to_area()
 
 function logout_of_area()
 {
-	ajax_get("{% url 'self_log_out' user.id %}", null, function ()
+	ajax_get("{% url 'self_log_out' %}", null, function ()
     {
 		logged_in = false;
 		refresh_calendar_login();

@@ -592,7 +592,7 @@ urlpatterns += [
     path("calendar_self_log_in/", area_access.calendar_self_login, name="calendar_self_log_in"),
     path("force_area_logout/<int:user_id>/", area_access.force_area_logout, name="force_area_logout"),
     path("self_log_in/", area_access.self_log_in, name="self_log_in"),
-    path("self_log_out/<int:user_id>/", area_access.self_log_out, name="self_log_out"),
+    path("self_log_out/", area_access.self_log_out, name="self_log_out"),
     # For backwards compatibility
     path("usage/", RedirectView.as_view(pattern_name="user_usage", permanent=True), name="usage"),
     # Facility usage:

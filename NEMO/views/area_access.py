@@ -437,8 +437,8 @@ def self_log_in(request, load_areas=True):
 
 @login_required
 @require_GET
-def self_log_out(request, user_id):
-    user = get_object_or_404(User, id=user_id)
+def self_log_out(request):
+    user = request.user
     if able_to_self_log_out_of_area(user):
         record = user.area_access_record()
         if record is None:

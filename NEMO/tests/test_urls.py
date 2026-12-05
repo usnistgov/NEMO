@@ -93,7 +93,7 @@ url_kwargs_get_post = {
     "calendar_self_log_in": {"login_id": 2, "post": {"area": 1, "project": 1}},
     "force_area_logout": {"kwargs": {"user_id": 2}},
     "self_log_in": {"login_id": 2},
-    "self_log_out": {"kwargs": {"user_id": 2}},
+    "self_log_out": {},
     "publish_new_news": {"post": {"title": "test title", "content": "test_content"}},
     "publish_news_update": {"post": {"update": "test update"}},
     "user_drill_down": {

@@ -10,7 +10,7 @@
     like to also log out of the {{ area.name }}?
 </div>
 <div class="modal-footer">
-    {% url 'self_log_out' user.id as area_logout_url %}
+    {% url 'self_log_out' as area_logout_url %}
     {% with button_name="Log out of the "|concat:area.name onclick_js="$('#dialog').one('hidden.bs.modal', ajax_get('"|concat:area_logout_url|concat:"'));" %}
         {% button type="save" submit=False dismiss="modal" value="Continue without logging out" icon="glyphicon-time" %}
         {% button type="delete" submit=False dismiss="modal" value=button_name icon="glyphicon-stop" onclick=onclick_js %}
