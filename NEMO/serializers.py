@@ -29,6 +29,8 @@ from NEMO.models import (
     Area,
     AreaAccessRecord,
     BuddyRequest,
+    Closure,
+    ClosureTime,
     Comment,
     Configuration,
     ConfigurationOption,
@@ -581,6 +583,28 @@ class PhysicalAccessLevelSerializer(FlexFieldsSerializerMixin, ModelSerializer):
         model = PhysicalAccessLevel
         fields = "__all__"
         expandable_fields = {"area": "NEMO.serializers.AreaSerializer"}
+
+
+class ClosureSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    closure_times = PrimaryKeyRelatedField(source="closuretime_set", many=True, read_only=True)
+
+    class Meta:
+        model = Closure
+        fields = "__all__"
+        expandable_fields = {
+            "physical_access_levels": ("NEMO.serializers.PhysicalAccessLevelSerializer", {"many": True}),
+            "closure_times": (
+                "NEMO.serializers.ClosureTimeSerializer",
+                {"source": "closuretime_set", "many": True},
+            ),
+        }
+
+
+class ClosureTimeSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    class Meta:
+        model = ClosureTime
+        fields = "__all__"
+        expandable_fields = {"closure": "NEMO.serializers.ClosureSerializer"}
 
 
 class BuddyRequestSerializer(FlexFieldsSerializerMixin, ModelSerializer):

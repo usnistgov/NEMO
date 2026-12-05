@@ -191,3 +191,18 @@ class ClosuresTestCase(NEMOTestCaseMixin, TestCase):
         self.assertFalse(
             EmailLog.objects.filter(category=EmailCategory.SYSTEM, subject=f"Last {closure.name} occurrence").exists()
         )
+
+    def testClosureWithoutOccurrencesDoesNotPreventLastClosureEmail(self):
+        Closure.objects.create(name="Closure without occurrences", notify_managers_last_occurrence=True)
+        closure = Closure.objects.create(name="Closure ending today", notify_managers_last_occurrence=True)
+        ClosureTime.objects.create(
+            closure=closure,
+            start_time=timezone.now() - timedelta(days=1),
+            end_time=timezone.now(),
+        )
+
+        do_create_closure_alerts()
+
+        self.assertTrue(
+            EmailLog.objects.filter(category=EmailCategory.SYSTEM, subject=f"Last {closure.name} occurrence").exists()
+        )

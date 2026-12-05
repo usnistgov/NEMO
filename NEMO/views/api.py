@@ -28,6 +28,8 @@ from NEMO.models import (
     Area,
     AreaAccessRecord,
     BuddyRequest,
+    Closure,
+    ClosureTime,
     Comment,
     Configuration,
     ConfigurationOption,
@@ -80,6 +82,8 @@ from NEMO.serializers import (
     AreaSerializer,
     BillableItemSerializer,
     BuddyRequestSerializer,
+    ClosureSerializer,
+    ClosureTimeSerializer,
     ConfigurationOptionSerializer,
     ConfigurationSerializer,
     ConsumableCategorySerializer,
@@ -957,6 +961,32 @@ class PhysicalAccessLevelViewSet(ModelViewSet):
         "weekdays_end_time": time_filters,
         "allow_staff_access": boolean_filters,
         "allow_user_request": boolean_filters,
+    }
+
+
+class ClosureViewSet(ModelViewSet):
+    filename = "closures"
+    queryset = Closure.objects.all()
+    serializer_class = ClosureSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "name": string_filters,
+        "alert_days_before": number_filters,
+        "notify_managers_last_occurrence": boolean_filters,
+        "staff_absent": boolean_filters,
+        "physical_access_levels": manykey_filters,
+    }
+
+
+class ClosureTimeViewSet(ModelViewSet):
+    filename = "closure_times"
+    queryset = ClosureTime.objects.all()
+    serializer_class = ClosureTimeSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "closure": key_filters,
+        "start_time": datetime_filters,
+        "end_time": datetime_filters,
     }
 
 

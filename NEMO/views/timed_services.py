@@ -198,8 +198,8 @@ def do_create_closure_alerts():
     for closure_time in future_times:
         create_alert_for_closure_time(closure_time)
     for closure in Closure.objects.filter(notify_managers_last_occurrence=True):
-        closure_time_ending = ClosureTime.objects.filter(closure=closure).latest("end_time")
-        if as_timezone(closure_time_ending.end_time).date() == date.today():
+        closure_time_ending = ClosureTime.objects.filter(closure=closure).order_by("-end_time").first()
+        if closure_time_ending and as_timezone(closure_time_ending.end_time).date() == date.today():
             email_last_closure_occurrence(closure_time_ending)
     return HttpResponse()
 
