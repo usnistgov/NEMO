@@ -469,3 +469,37 @@ class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
                     rows = list(csv.reader(StringIO(response.content.decode())))
                     self.assertEqual(len(rows), 2)
                     self.assertIn("Project", rows[0])
+
+    def test_tool_staff_without_global_staff_role_cannot_bypass_privacy(self):
+        self.set_privacy(history=True, project=True)
+        self.tool._staff.add(self.viewer)
+        self.login_as(self.viewer)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true"}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 403)
+        self.set_privacy(history=False, project=True)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true"}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertContains(response, "Event Owner")
+                self.assertNotContains(response, self.project.name)
+
+    def test_project_info_is_omitted_when_not_requested(self):
+        self.set_privacy(history=False, project=False)
+        for actor in (self.viewer, self.staff):
+            self.login_as(actor)
+            for export in (None, "all", "pre", "run"):
+                with self.subTest(actor=actor.username, export=export):
+                    response = self.client.post(self.url, {"csv": export} if export else {})
+                    self.assertContains(response, "Event Owner")
+                    self.assertNotContains(response, self.project.name)
+                    if export:
+                        rows = list(csv.reader(StringIO(response.content.decode())))
+                        self.assertNotIn("Project", rows[0])
