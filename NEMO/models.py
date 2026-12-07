@@ -26,7 +26,7 @@ from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 from django.template import Context, Template, loader
 from django.template.defaultfilters import linebreaksbr
-from django.urls import reverse
+from django.urls import NoReverseMatch, get_script_prefix, reverse
 from django.utils import timezone
 from django.utils.formats import localize_input
 from django.utils.safestring import mark_safe
@@ -4895,6 +4895,17 @@ class LandingPageChoice(BaseModel):
 
     def __str__(self):
         return str(self.name)
+
+    def external_url(self):
+        parsed = urlparse(self.url)
+        if parsed.netloc:
+            return self.url
+        if self.url.startswith("/"):
+            return f"{get_script_prefix().rstrip('/')}/{self.url.lstrip('/')}"
+        try:
+            return reverse(self.url)
+        except NoReverseMatch:
+            return self.url if parsed.scheme else None
 
     @classmethod
     def get_view_permissions_field(cls) -> fields.MultiRoleGroupPermissionChoiceField:
