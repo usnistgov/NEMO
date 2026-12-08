@@ -9,6 +9,8 @@
           data-target="#extended_reservation_information_{{ reservation.id }}"><strong>
         {% if personal_schedule %}
             {{ reservation.title|default:reservation.reservation_item }}
+        {% elif customizations|get_item:'calendar_show_reservation_titles' == 'enabled' and reservation.title %}
+            {{ reservation.title }} ({{ reservation.user.username }})
         {% elif reservation.user_id == user.id or user|is_staff_on_tool:reservation.tool %}
             {{ reservation.title|default:reservation.user }}
         {% else %}

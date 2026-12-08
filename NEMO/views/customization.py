@@ -448,6 +448,7 @@ class CalendarCustomization(CustomizationBase):
         "calendar_qualified_tools": "",
         "calendar_tool_category_filter": "",
         "calendar_configuration_in_reservations": "",
+        "calendar_show_reservation_titles": "",
         "calendar_status_bar_show_tool_reservation_policy": "enabled",
         "calendar_status_bar_show_tool_pinned_comments": "enabled",
         "calendar_status_bar_show_tool_latest_problem": "enabled",

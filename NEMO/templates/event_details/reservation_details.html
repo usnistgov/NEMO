@@ -83,6 +83,11 @@
             </div>
         </td>
     </tr>
+{% elif customizations|get_item:'calendar_show_reservation_titles' == 'enabled' and reservation.title %}
+    <tr>
+        <td>Title:</td>
+        <td>{{ reservation.title }}</td>
+    </tr>
 {% endif %}
 <tr>
     <td>User:</td>

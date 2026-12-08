@@ -241,6 +241,20 @@
             </div>
         </div>
         <div class="form-group">
+            <label class="control-label col-md-3">Reservation titles</label>
+            <div class="col-md-9">
+                <div class="checkbox">
+                    <label>
+                        <input type="checkbox"
+                               name="calendar_show_reservation_titles"
+                               {% if calendar_show_reservation_titles == 'enabled' %}checked{% endif %}
+                               value="enabled">
+                        Show reservation titles and usernames to all users on the calendar and reservation details
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="form-group">
             <label class="control-label col-md-3">Configuration settings</label>
             <div class="col-md-9">
                 <div class="checkbox">
