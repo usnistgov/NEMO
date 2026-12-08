@@ -59,6 +59,7 @@ from NEMO.models import (
     TemporaryPhysicalAccessRequest,
     Tool,
     ToolCredentials,
+    ToolDocuments,
     ToolQualificationGroup,
     ToolUsageCounter,
     ToolUsageQuestions,
@@ -115,6 +116,7 @@ from NEMO.serializers import (
     TemporaryPhysicalAccessRequestSerializer,
     ToolCommentSerializer,
     ToolCredentialsSerializer,
+    ToolDocumentSerializer,
     ToolQualificationGroupSerializer,
     ToolSerializer,
     ToolStatusSerializer,
@@ -309,6 +311,20 @@ class UserDocumentsViewSet(ModelViewSet):
     filterset_fields = {
         "id": key_filters,
         "user": key_filters,
+        "name": string_filters,
+        "url": string_filters,
+        "display_order": number_filters,
+        "uploaded_at": datetime_filters,
+    }
+
+
+class ToolDocumentsViewSet(ModelViewSet):
+    filename = "tool_documents"
+    queryset = ToolDocuments.objects.all()
+    serializer_class = ToolDocumentSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "tool": key_filters,
         "name": string_filters,
         "url": string_filters,
         "display_order": number_filters,

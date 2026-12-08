@@ -61,6 +61,7 @@ from NEMO.models import (
     TemporaryPhysicalAccessRequest,
     Tool,
     ToolCredentials,
+    ToolDocuments,
     ToolQualificationGroup,
     ToolUsageCounter,
     ToolUsageQuestions,
@@ -224,6 +225,17 @@ class UserDocumentSerializer(FlexFieldsSerializerMixin, ModelSerializer):
         }
 
 
+class ToolDocumentSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    tool = PrimaryKeyRelatedField(queryset=Tool.objects.all())
+
+    class Meta:
+        model = ToolDocuments
+        fields = "__all__"
+        expandable_fields = {
+            "tool": "NEMO.serializers.ToolSerializer",
+        }
+
+
 class UserCalendarToolListSerializer(FlexFieldsSerializerMixin, ModelSerializer):
     class Meta:
         model = UserCalendarToolList
@@ -307,6 +319,8 @@ class ToolQualificationGroupSerializer(FlexFieldsSerializerMixin, ModelSerialize
 
 
 class ToolSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    tool_documents = PrimaryKeyRelatedField(source="tooldocuments_set", many=True, read_only=True)
+
     class Meta:
         model = Tool
         fields = "__all__"
@@ -318,6 +332,10 @@ class ToolSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             "_requires_area_access": "NEMO.serializers.AreaSerializer",
             "project": "NEMO.serializers.ProjectSerializer",
             "core_facility": "NEMO.serializers.CoreFacilitySerializer",
+            "tool_documents": (
+                "NEMO.serializers.ToolDocumentSerializer",
+                {"source": "tooldocuments_set", "many": True},
+            ),
         }
 
 
