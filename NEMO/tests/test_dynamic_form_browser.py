@@ -97,7 +97,7 @@ class TestDynamicFormBrowser(NEMOTestCaseMixin, TestCase):
     def test_seeded_extraction_matches_browser_serialized_prefilled_form(self):
         questions = [
             {"name": "text", "type": "textbox", "title": "Text"},
-            {"name": "quantity", "type": "number", "title": "Quantity"},
+            {"name": "quantity", "type": "number", "title": "Quantity", "choices": ["a", "b", "c"]},
             {"name": "notes", "type": "textarea", "title": "Notes", "auto_resize": False},
             {"name": "radio", "type": "radio", "title": "Radio", "choices": ["first", "second"]},
             {"name": "stale_radio", "type": "radio", "title": "Stale radio", "choices": ["first", "second"]},
@@ -148,7 +148,7 @@ class TestDynamicFormBrowser(NEMOTestCaseMixin, TestCase):
                 "title": "Items",
                 "max_number": 3,
                 "questions": [
-                    {"name": "quantity", "type": "number", "title": "Quantity"},
+                    {"name": "quantity", "type": "number", "title": "Quantity", "choices": ["a", "b", "c"]},
                     {"name": "comment", "type": "textbox", "title": "Comment"},
                     {"name": "total", "type": "formula", "title": "Total", "formula": "quantity*2"},
                 ],

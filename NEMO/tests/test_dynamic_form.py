@@ -17,7 +17,14 @@ class TestDynamicForm(NEMOTestCaseMixin, TestCase):
 
     def test_extract_with_initial_data_matches_prefilled_post_form(self):
         questions = [
-            {"name": "quantity", "type": "number", "title": "Quantity", "default_value": "1"},
+            {
+                "name": "quantity",
+                "type": "number",
+                "title": "Quantity",
+                "default_value": "1",
+                "choices": ["a", "b", "c"],
+            },
+            {"name": "text_with_choices", "type": "textbox", "title": "Text", "choices": ["a", "b", "c"]},
             {"name": "defaulted", "type": "number", "title": "Defaulted", "default_value": "5"},
             {
                 "name": "choice",
@@ -38,6 +45,7 @@ class TestDynamicForm(NEMOTestCaseMixin, TestCase):
         pre_run_data = json.dumps(
             {
                 "quantity": {"type": "number", "user_input": "2"},
+                "text_with_choices": {"type": "textbox", "user_input": "custom text"},
                 "choice": {"type": "dropdown", "user_input": "old choice"},
                 "selected": {"type": "checkbox", "user_input": ["first"]},
                 "pre_only": {"type": "text", "user_input": "ignored"},
@@ -46,7 +54,14 @@ class TestDynamicForm(NEMOTestCaseMixin, TestCase):
 
         request = EmptyHttpRequest()
         request.POST = QueryDict(mutable=True)
-        request.POST.update({"df_quantity": "2", "df_defaulted": "5", "df_choice": ""})
+        request.POST.update(
+            {
+                "df_quantity": "2",
+                "df_text_with_choices": "custom text",
+                "df_defaulted": "5",
+                "df_choice": "",
+            }
+        )
         request.POST.setlist("df_selected", ["first"])
 
         extracted = DynamicForm(json.dumps(questions)).extract_with_initial_data(pre_run_data)
@@ -55,6 +70,7 @@ class TestDynamicForm(NEMOTestCaseMixin, TestCase):
         self.assertEqual(extracted, expected)
         extracted_json = json.loads(extracted)
         self.assertEqual(extracted_json["quantity"]["user_input"], "2")
+        self.assertEqual(extracted_json["text_with_choices"]["user_input"], "custom text")
         self.assertEqual(extracted_json["defaulted"]["user_input"], "5")
         self.assertEqual(extracted_json["selected"]["user_input"], ["first"])
         self.assertNotIn("user_input", extracted_json["choice"])
@@ -69,7 +85,12 @@ class TestDynamicForm(NEMOTestCaseMixin, TestCase):
                 "title": "Items",
                 "max_number": 3,
                 "questions": [
-                    {"name": "quantity", "type": "number", "title": "Quantity"},
+                    {
+                        "name": "quantity",
+                        "type": "number",
+                        "title": "Quantity",
+                        "choices": ["a", "b", "c"],
+                    },
                     {"name": "comment", "type": "textbox", "title": "Comment", "required": True},
                     {
                         "name": "total",

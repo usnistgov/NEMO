@@ -949,8 +949,12 @@ class DynamicForm:
             if selected_values:
                 request.POST.setlist(form_name, selected_values)
         else:
-            # A value that is no longer an available choice cannot be selected.
-            if question.choices and value not in question.choices:
+            # Only choice controls reject values that are no longer among their choices.
+            if (
+                isinstance(question, (PostUsageRadioQuestion, PostUsageDropdownQuestion))
+                and question.choices
+                and value not in question.choices
+            ):
                 value = None
             request.POST[form_name] = str(value) if value is not None else ""
 
