@@ -913,6 +913,47 @@ class DynamicForm:
                 results[question.name]["user_input"] = blank_user_input
         return required_unanswered_questions
 
+    def extract_with_initial_data(self, initial_data: dict | str) -> str:
+        # Simulate submitting the prefilled form so normal extraction can build run data (as the web browser does).
+        dynamic_form = DynamicForm(dumps(self.untreated_questions), initial_data=initial_data)
+        request = EmptyHttpRequest()
+        request.POST = QueryDict(mutable=True)
+        for question in dynamic_form.questions:
+            if isinstance(question, PostUsageGroupQuestion):
+                # Group fields use each row's answers; later rows have indexed field names.
+                group_rows = question.initial_data or [{}]
+                for index, row in enumerate(group_rows):
+                    row = row if isinstance(row, dict) else {}
+                    for sub_question in question.sub_questions:
+                        sub_question.initial_data = row.get(sub_question.initial_name)
+                        self._add_initial_value_to_request(request, sub_question, index)
+            else:
+                self._add_initial_value_to_request(request, question)
+        return dynamic_form.extract(request)
+
+    @staticmethod
+    def _add_initial_value_to_request(request, question: PostUsageQuestion, index=None):
+        # Use the same initial value or default that would populate the rendered question.
+        form_name = f"{question.form_name}_{index}" if index else question.form_name
+        value = question.get_default_value()
+        if isinstance(question, PostUsageFormulaQuestion):
+            # Extraction recalculates formulas instead of trusting an old initial value.
+            request.POST[form_name] = ""
+        elif isinstance(question, PostUsageCheckboxQuestion):
+            # Like a browser, submit only checked choices; omit unchecked checkboxes.
+            selected_values = [
+                choice
+                for choice in question.choices or []
+                if value == choice or isinstance(value, list) and choice in value
+            ]
+            if selected_values:
+                request.POST.setlist(form_name, selected_values)
+        else:
+            # A value that is no longer an available choice cannot be selected.
+            if question.choices and value not in question.choices:
+                value = None
+            request.POST[form_name] = str(value) if value is not None else ""
+
     def filter_questions(self, function: Callable[[PostUsageQuestion], bool]) -> list[PostUsageQuestion]:
         results = []
         for question in self.questions:
@@ -1039,6 +1080,9 @@ class MultiDynamicForms:
 
     def extract(self, request):
         return self.merged_dynamic_forms.extract(request) if self.merged_dynamic_forms else ""
+
+    def extract_with_initial_data(self, initial_data: dict | str) -> str:
+        return self.merged_dynamic_forms.extract_with_initial_data(initial_data) if self.merged_dynamic_forms else ""
 
     def process_run_data(self, usage_event: UsageEvent, run_data: str, request=None):
         if run_data:
