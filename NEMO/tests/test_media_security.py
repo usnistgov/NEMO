@@ -86,7 +86,7 @@ class MediaSecurityTests(NEMOTestCaseMixin, TestCase):
         request_finished.connect(record_request_finished, weak=False)
         self.addCleanup(request_finished.disconnect, record_request_finished)
 
-        response = self.client.get("/media/protected/secret.txt")
+        response = self.client.get("/api/media/protected/secret.txt")
         self.assertEqual(response.status_code, 403)
         self.assertTrue(response.closed)
         self.assertEqual(len(finished_requests), 1)
