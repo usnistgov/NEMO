@@ -2,6 +2,7 @@ import os
 import tempfile
 from unittest.mock import patch
 
+from django.core.signals import request_finished
 from django.test import TestCase, override_settings
 
 from NEMO.tests.test_utilities import NEMOTestCaseMixin
@@ -49,7 +50,6 @@ class MediaSecurityTests(NEMOTestCaseMixin, TestCase):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 403)
-                response.close()
         self.assertEqual(self.client.get("/media/protected/secret.txt").status_code, 302)
 
     def test_public_and_staff_access(self):
@@ -63,7 +63,6 @@ class MediaSecurityTests(NEMOTestCaseMixin, TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(b"".join(response.streaming_content), content)
-                response.close()
         self.login_as_staff()
         for url in (
             "/media/protected/secret.txt",
@@ -76,7 +75,34 @@ class MediaSecurityTests(NEMOTestCaseMixin, TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(b"".join(response.streaming_content), b"secret")
-                response.close()
+
+    def test_responses_finish_once_and_authenticated_requests_continue(self):
+        self.login_as_user()
+        finished_requests = []
+
+        def record_request_finished(sender, **kwargs):
+            finished_requests.append(None)
+
+        request_finished.connect(record_request_finished, weak=False)
+        self.addCleanup(request_finished.disconnect, record_request_finished)
+
+        response = self.client.get("/media/protected/secret.txt")
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response.closed)
+        self.assertEqual(len(finished_requests), 1)
+
+        finished_requests.clear()
+        response = self.client.get("/media/public.txt")
+        self.assertTrue(response.streaming)
+        self.assertEqual(b"".join(response.streaming_content), b"public")
+        self.assertTrue(response.closed)
+        self.assertEqual(len(finished_requests), 1)
+
+        finished_requests.clear()
+        response = self.client.get("/api/media/public.txt")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"public")
+        self.assertEqual(len(finished_requests), 1)
 
     def test_anonymous_and_missing_files(self):
         self.assertNotEqual(self.client.get("/media/public.txt").status_code, 200)
