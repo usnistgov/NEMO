@@ -352,6 +352,7 @@ class UserPreferencesViewSet(ModelViewSet):
         "email_new_buddy_request_reply": boolean_filters,
         "email_new_adjustment_request_reply": boolean_filters,
         "staff_status_view": string_filters,
+        "staff_status_weeks_in_week_view": number_filters,
         "email_alternate": string_filters,
         "email_send_reservation_emails": number_filters,
         "email_send_buddy_request_replies": number_filters,

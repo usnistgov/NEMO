@@ -555,6 +555,23 @@ class StatusDashboardCustomization(CustomizationBase):
         "dashboard_tool_sort": "name",
     }
 
+    @classmethod
+    def user_can_display_multiple_staff_status_weeks(cls, user) -> bool:
+        if user.is_facility_manager:
+            return True
+        if not user.is_any_part_of_staff:
+            return False
+        check_future_status = cls.get("dashboard_staff_status_check_future_status")
+        user_can_check_future_status = (
+            not check_future_status
+            or check_future_status == "staffs"
+            or check_future_status == "managers"
+            and user.is_facility_manager
+        )
+        staff_view = cls.get("dashboard_staff_status_staff_view")
+        user_can_view_month = staff_view not in ("day", "week")
+        return user_can_check_future_status and user_can_view_month
+
 
 @customization(key="interlock", title="Interlock")
 class InterlockCustomization(CustomizationBase):

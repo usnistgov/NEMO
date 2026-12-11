@@ -279,6 +279,25 @@
                             </label>
                         </div>
                     </div>
+                    {% if user.is_any_part_of_staff and not form.fields.staff_status_weeks_in_week_view.disabled %}
+                        <div class="form-group">
+                            <label class="col-sm-3 form-control-static" for="staff_status_weeks_in_week_view">Number of weeks in week view</label>
+                            <div class="col-sm-3">
+                                <input type="number"
+                                       class="form-control"
+                                       id="staff_status_weeks_in_week_view"
+                                       name="staff_status_weeks_in_week_view"
+                                       min="1"
+                                       max="4"
+                                       value="{{ form.staff_status_weeks_in_week_view.value|default_if_none:'' }}">
+                            </div>
+                            {% if form.staff_status_weeks_in_week_view.errors %}
+                                <div class="col-sm-5 form-control-static danger-highlight">
+                                    {{ form.staff_status_weeks_in_week_view.errors|striptags }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                 </div>
             </div>
         {% endif %}

@@ -18,7 +18,7 @@ from django.contrib.auth.models import BaseUserManager, Group, Permission, Permi
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
-from django.core.validators import MinValueValidator, validate_comma_separated_integer_list
+from django.core.validators import MaxValueValidator, MinValueValidator, validate_comma_separated_integer_list
 from django.db import connections, models, transaction
 from django.db.models import BooleanField, Case, Exists, IntegerChoices, OuterRef, Q, QuerySet, Value, When
 from django.db.models.manager import Manager
@@ -364,6 +364,11 @@ class UserPreferences(BaseModel):
         default="day",
         choices=[("day", "Day"), ("week", "Week"), ("month", "Month")],
         help_text="Preferred view for staff status page",
+    )
+    staff_status_weeks_in_week_view = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(4)],
+        help_text="Number of weeks to display in the staff status week view",
     )
     email_alternate = models.EmailField(null=True, blank=True)
     # Sort by the notifications that cannot be turned off first
