@@ -281,9 +281,14 @@ def add_document_to_project(request, project_id: int):
 @require_GET
 def projects(request):
     user: User = request.user
+    from NEMO.views.usage import get_managed_projects
+
+    managed_projects = get_managed_projects(user)
     dictionary = {
         "manager_view": True,
-        "managed_projects": user.managed_projects.order_by("-active", "name"),
+        "managed_projects": Project.objects.filter(id__in=[project.id for project in managed_projects]).order_by(
+            "-active", "name"
+        ),
         "users": User.objects.all(),
     }
     return render(request, "accounts_and_projects/projects.html", dictionary)
