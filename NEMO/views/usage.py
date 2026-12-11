@@ -1,16 +1,15 @@
 from collections import defaultdict
 from logging import getLogger
-from typing import Callable, List, Set
+from typing import Callable, List
 
-from django.conf import settings
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import F, Q
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
-from requests import get
 
+from NEMO.billing_service import billing_service
 from NEMO.decorators import staff_member_or_tool_staff_required
 from NEMO.models import (
     Account,
@@ -104,7 +103,7 @@ def date_parameters_dictionary(request, default_function: Callable = get_month_t
         "identifier": identifier,
         "title": title.capitalize(),
         "explicitly_display_customer": reverse("user_usage") not in request.get_full_path(),
-        "billing_service": get_billing_service().get("available", False),
+        "billing_service": billing_service.is_available(),
         "adjustment_time_limit": AdjustmentRequestsCustomization.get_date_limit(),
         "existing_adjustments": existing_adjustments,
         "run_data_collapse": set_run_data_collapse(request),
@@ -116,7 +115,7 @@ def date_parameters_dictionary(request, default_function: Callable = get_month_t
 @require_GET
 def user_usage(request):
     user: User = request.user
-    user_managed_projects = get_managed_projects(user)
+    user_managed_projects = billing_service.get_managed_projects(user)
     customer_filter = Q(customer=user) | Q(project__in=user_managed_projects)
     user_filter = Q(user=user) | Q(project__in=user_managed_projects)
     trainee_filter = Q(trainee=user) | Q(project__in=user_managed_projects)
@@ -127,7 +126,7 @@ def user_usage(request):
     if (
         not all_managed_users
         and managed_user_id
-        and not managed_user_id in user.managed_users.values_list("id", flat=True)
+        and managed_user_id not in user.managed_users.values_list("id", flat=True)
     ):
         return HttpResponseBadRequest("You are not allowed to see this user's usage.")
     if show_only_my_usage or managed_user_id or all_managed_users:
@@ -171,7 +170,7 @@ def staff_usage(request):
     if (
         not all_managed_users
         and managed_user_id
-        and not managed_user_id in request.user.managed_users.values_list("id", flat=True)
+        and managed_user_id not in request.user.managed_users.values_list("id", flat=True)
     ):
         return HttpResponseBadRequest("You are not allowed to see this user's usage.")
     if all_managed_users:
@@ -314,7 +313,7 @@ def billing(request):
     )
     formatted_applications = ",".join(map(str, set(user_project_applications)))
     try:
-        billing_dictionary = billing_dict(start_date, end_date, user, formatted_applications)
+        billing_dictionary = billing_service.billing_dict(start_date, end_date, user, formatted_applications)
         return render(request, "usage/billing.html", {**base_dictionary, **billing_dictionary})
     except Exception as e:
         logger.warning(str(e))
@@ -496,7 +495,7 @@ def project_billing(request):
             selection = str(user)
 
         base_dictionary["selection"] = selection
-        billing_dictionary = billing_dict(
+        billing_dictionary = billing_service.billing_dict(
             start_date,
             end_date,
             user,
@@ -509,109 +508,6 @@ def project_billing(request):
     except Exception as e:
         logger.warning(str(e))
         return render(request, "usage/billing.html", base_dictionary)
-
-
-def is_user_pi(user: User, latest_pis_data, activity, user_managed_applications: List[str]):
-    # Check if the user is set as a PI in NEMO, otherwise check from latest_pis_data
-    application = activity["application_name"]
-    if application in user_managed_applications:
-        return True
-    else:
-        application_pi_row = next((x for x in latest_pis_data if x["application_name"] == application), None)
-        return application_pi_row is not None and (
-            user.username == application_pi_row["username"]
-            or (
-                user.first_name == application_pi_row["first_name"]
-                and user.last_name == application_pi_row["last_name"]
-            )
-        )
-
-
-def billing_dict(start_date, end_date, user, formatted_applications, project_id=None, account_id=None, force_pi=False):
-    # The parameter force_pi allows us to display information as if the user was the project pi
-    # This is useful on the admin project billing page to display other project users for example
-    dictionary = {}
-
-    billing_service = get_billing_service()
-    if not billing_service.get("available", False):
-        return dictionary
-
-    cost_activity_url = billing_service["cost_activity_url"]
-    project_lead_url = billing_service["project_lead_url"]
-    keyword_arguments = billing_service["keyword_arguments"]
-
-    cost_activity_params = {
-        "created_date_gte": f"'{start_date.strftime('%m/%d/%Y')}'",
-        "created_date_lt": f"'{end_date.strftime('%m/%d/%Y')}'",
-        "application_names": f"'{formatted_applications}'",
-        "$format": "json",
-    }
-    cost_activity_response = get(cost_activity_url, params=cost_activity_params, **keyword_arguments)
-    cost_activity_data = cost_activity_response.json()["d"]
-
-    if not force_pi:
-        latest_pis_params = {"$format": "json"}
-        latest_pis_response = get(project_lead_url, params=latest_pis_params, **keyword_arguments)
-        latest_pis_data = latest_pis_response.json()["d"]
-
-    project_totals = {}
-    application_totals = {}
-    account_totals = {}
-    user_pi_applications = list()
-    # Construct a tree of account, application, project, and member total spending
-    cost_activities_tree = {}
-    user_managed_applications = (
-        [
-            project.application_identifier
-            for project in Project.objects.filter(
-                Q(id__in=user.managed_projects.values_list("id", flat=True))
-                | Q(account_id__in=user.managed_accounts.values_list("id", flat=True))
-            )
-        ]
-        if not force_pi
-        else []
-    )
-    for activity in cost_activity_data:
-        if (project_id and activity["project_id"] != str(project_id)) or (
-            account_id and activity["account_id"] != str(account_id)
-        ):
-            continue
-        project_totals.setdefault(activity["project_id"], 0)
-        application_totals.setdefault(activity["application_id"], 0)
-        account_totals.setdefault(activity["account_id"], 0)
-        account_key = (activity["account_id"], activity["account_name"])
-        application_key = (activity["application_id"], activity["application_name"])
-        project_key = (activity["project_id"], activity["project_name"])
-        user_key = (activity["member_id"], User.objects.filter(id__in=[activity["member_id"]]).first())
-        user_is_pi = is_user_pi(user, latest_pis_data, activity, user_managed_applications) if not force_pi else True
-        if user_is_pi:
-            user_pi_applications.append(activity["application_id"])
-        if user_is_pi or str(user.id) == activity["member_id"]:
-            cost_activities_tree.setdefault((activity["account_id"], activity["account_name"]), {})
-            cost_activities_tree[account_key].setdefault(application_key, {})
-            cost_activities_tree[account_key][application_key].setdefault(project_key, {})
-            cost_activities_tree[account_key][application_key][project_key].setdefault(user_key, 0)
-            cost = 0
-            if activity["cost"] is not None:
-                cost = -activity["cost"] if activity["activity_type"] == "refund_activity" else activity["cost"]
-            cost_activities_tree[account_key][application_key][project_key][user_key] = (
-                cost_activities_tree[account_key][application_key][project_key][user_key] + cost
-            )
-            project_totals[activity["project_id"]] = project_totals[activity["project_id"]] + cost
-            application_totals[activity["application_id"]] = application_totals[activity["application_id"]] + cost
-            account_totals[activity["account_id"]] = account_totals[activity["account_id"]] + cost
-    dictionary["spending"] = (
-        {
-            "activities": cost_activities_tree,
-            "project_totals": project_totals,
-            "application_totals": application_totals,
-            "account_totals": account_totals,
-            "user_pi_applications": user_pi_applications,
-        }
-        if cost_activities_tree
-        else {"activities": {}}
-    )
-    return dictionary
 
 
 def csv_export_response(
@@ -656,39 +552,6 @@ def csv_export_response(
     return response
 
 
-def get_managed_projects(user: User) -> Set[Project]:
-    # This function will get managed projects from NEMO and also attempt to get them from the billing service
-    # We need to use the actual projects and accounts so we can prefetch them beforehand to speed up the process
-    managed_projects = set(user.managed_projects.all())
-    managed_accounts = set(user.managed_accounts.all())
-    managed_projects = managed_projects.union(
-        {project for account in managed_accounts for project in account.project_set.all()}
-    )
-    billing_service = get_billing_service()
-    if billing_service.get("available", False):
-        # if we have a billing service, use it to determine project lead
-        try:
-            project_lead_url = billing_service["project_lead_url"]
-            keyword_arguments = billing_service["keyword_arguments"]
-            latest_pis_params = {"$format": "json"}
-            latest_pis_response = get(project_lead_url, params=latest_pis_params, **keyword_arguments)
-            latest_pis_data = latest_pis_response.json()["d"]
-            for project_lead in latest_pis_data:
-                if project_lead["username"] == user.username or (
-                    project_lead["first_name"] == user.first_name and project_lead["last_name"] == user.last_name
-                ):
-                    try:
-                        for managed_project in Project.objects.filter(
-                            application_identifier=project_lead["application_name"]
-                        ):
-                            managed_projects.add(managed_project)
-                    except Project.DoesNotExist:
-                        pass
-        except Exception:
-            logger.exception("error loading project leads from billing service")
-    return managed_projects
-
-
 def set_run_data_collapse(request):
     if request.GET.get("run_data_collapse"):
         request.session["run_data_collapse"] = request.GET.get("run_data_collapse") == "true"
@@ -696,7 +559,3 @@ def set_run_data_collapse(request):
     if "run_data_collapse" in request.session:
         run_data_collapse = request.session["run_data_collapse"]
     return run_data_collapse
-
-
-def get_billing_service():
-    return getattr(settings, "BILLING_SERVICE", {})

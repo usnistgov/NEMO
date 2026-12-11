@@ -142,9 +142,9 @@ class BillableItemMixin:
     def can_be_adjusted(self, user: User):
         # determine if the given user can make an adjustment request for this charge
         from NEMO.views.customization import AdjustmentRequestsCustomization
-        from NEMO.views.usage import get_managed_projects
+        from NEMO.billing_service import billing_service
 
-        managed_projects = get_managed_projects(user)
+        managed_projects = billing_service.get_managed_projects(user)
 
         tool: Optional[Tool] = getattr(self, "tool", None)
         time_limit = AdjustmentRequestsCustomization.get_date_limit()

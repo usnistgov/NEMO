@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -16,6 +17,7 @@ class ManagedProjectsViewTests(NEMOTestCaseMixin, TestCase):
     }
 
     def setUp(self):
+        cache.clear()
         self.manager = User.objects.create(username="manager", first_name="Project", last_name="Manager")
         self.direct_active = self.create_project("NEMO Active", "SHARED")
         self.billing_active = self.create_project("Billing Active", "BILLING-ACTIVE")
@@ -72,7 +74,7 @@ class ManagedProjectsViewTests(NEMOTestCaseMixin, TestCase):
                 "application_name": "UNRELATED",
             },
         ]
-        with patch("NEMO.views.usage.get", return_value=self.billing_response(project_leads)) as billing_get:
+        with patch("NEMO.billing_service.get", return_value=self.billing_response(project_leads)) as billing_get:
             response = self.client.get(reverse("projects"))
 
         self.assertEqual(response.status_code, 200)
@@ -86,7 +88,7 @@ class ManagedProjectsViewTests(NEMOTestCaseMixin, TestCase):
 
     @override_settings(BILLING_SERVICE={"available": False})
     def test_displays_nemo_projects_when_billing_service_is_unavailable(self):
-        with patch("NEMO.views.usage.get") as billing_get:
+        with patch("NEMO.billing_service.get") as billing_get:
             response = self.client.get(reverse("projects"))
 
         self.assertEqual(response.status_code, 200)
@@ -95,7 +97,7 @@ class ManagedProjectsViewTests(NEMOTestCaseMixin, TestCase):
 
     @override_settings(BILLING_SERVICE=billing_service)
     def test_displays_nemo_projects_when_billing_service_fails(self):
-        with patch("NEMO.views.usage.get", side_effect=RuntimeError("billing unavailable")):
+        with patch("NEMO.billing_service.get", side_effect=RuntimeError("billing unavailable")):
             response = self.client.get(reverse("projects"))
 
         self.assertEqual(response.status_code, 200)
