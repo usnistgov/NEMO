@@ -549,7 +549,7 @@ def merge(tools, tasks, unavailable_resources, usage_events, scheduled_outages, 
             if tool.id in result:
                 result[tool.id]["nonrequired_resource_is_unavailable"] = True
     for outage in scheduled_outages:
-        if outage.tool_id and outage.tool.visible and outage.tool_id in result:
+        if outage.tool_id and outage.tool_id in result:
             result[outage.tool_id]["scheduled_outage"] = True
         elif outage.resource_id:
             for t in outage.resource.fully_dependent_tools.all():

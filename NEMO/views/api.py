@@ -458,7 +458,7 @@ class ToolViewSet(ModelViewSet):
     filterset_fields = {
         "id": key_filters,
         "name": string_filters,
-        "visible": boolean_filters,
+        "visible": number_filters,
         "_serial": string_filters,
         "_category": string_filters,
         "_operational": boolean_filters,
@@ -473,6 +473,8 @@ class ToolViewSet(ModelViewSet):
         "_requires_area_occupancy_minimum": number_filters,
         "_problem_shutdown_enabled": boolean_filters,
         "_core_facility": key_filters,
+        "_commissioned_date": date_filters,
+        "_decommissioned_date": date_filters,
     }
 
 

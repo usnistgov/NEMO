@@ -375,7 +375,10 @@ class ToolAdmin(admin.ModelAdmin):
                 )
             },
         ),
-        ("Current state", {"fields": ("visible", "_operational")}),
+        (
+            "Current state",
+            {"fields": ("visible", "_operational", "_commissioned_date", "_decommissioned_date")},
+        ),
         (
             "Contact information",
             {

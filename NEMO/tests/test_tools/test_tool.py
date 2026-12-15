@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Optional
 
 from django.core.exceptions import ValidationError
@@ -33,6 +33,7 @@ class ToolVisibilityTestCase(NEMOTestCaseMixin, TestCase):
         public = Tool.objects.create(name="public", visible=Tool.Visibility.VISIBLE)
         hidden = Tool.objects.create(name="hidden", visible=Tool.Visibility.HIDDEN)
         staff_only = Tool.objects.create(name="staff only", visible=Tool.Visibility.STAFF_ONLY)
+        decommissioned = Tool.objects.create(name="decommissioned", visible=Tool.Visibility.DECOMMISSIONED)
         user = User.objects.create(username="visibility_user")
         staff = User.objects.create(username="visibility_staff", is_staff=True)
         for value, expected in ((True, public), (1, public), (False, hidden), (0, hidden)):
@@ -40,8 +41,31 @@ class ToolVisibilityTestCase(NEMOTestCaseMixin, TestCase):
         self.assertCountEqual(Tool.visible_to(user), [public])
         self.assertCountEqual(Tool.visible_to(staff), [public, staff_only])
         self.assertFalse(hidden.is_visible_to(staff))
+        self.assertFalse(decommissioned.is_visible_to(user))
+        self.assertFalse(decommissioned.is_visible_to(staff))
         self.assertFalse(staff_only.is_visible_to(user))
         self.assertTrue(staff_only.is_visible_to(staff))
+
+    def test_commissioned_and_decommissioned_date_order(self):
+        tool = Tool(
+            name="date validation",
+            _category="test",
+            _commissioned_date=date(2025, 1, 2),
+            _decommissioned_date=date(2025, 1, 1),
+        )
+        self.assertEqual(tool.commissioned_date, date(2025, 1, 2))
+        self.assertEqual(tool.decommissioned_date, date(2025, 1, 1))
+        parent_tool = Tool.objects.create(
+            name="date validation parent",
+            _commissioned_date=date(2025, 1, 2),
+            _decommissioned_date=date(2025, 1, 3),
+        )
+        child_tool = Tool(name="date validation child", parent_tool=parent_tool)
+        self.assertEqual(child_tool.commissioned_date, parent_tool.commissioned_date)
+        self.assertEqual(child_tool.decommissioned_date, parent_tool.decommissioned_date)
+        with self.assertRaises(ValidationError) as context:
+            tool.clean()
+        self.assertIn("_decommissioned_date", context.exception.message_dict)
 
     def test_assigned_tool_staff_visibility(self):
         public = Tool.objects.create(name="public", visible=Tool.Visibility.VISIBLE)

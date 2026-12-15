@@ -1293,6 +1293,7 @@ class Tool(SerializationByNameModel):
         HIDDEN = 0, "Hidden"
         VISIBLE = 1, "Visible"
         STAFF_ONLY = 2, "Visible to staff"
+        DECOMMISSIONED = 3, "Decommissioned"
 
     class OperationMode(object):
         REGULAR = 0
@@ -1311,7 +1312,21 @@ class Tool(SerializationByNameModel):
         limit_choices_to={"parent_tool__isnull": True},
     )
     visible = models.IntegerField(
-        choices=Visibility.choices, default=Visibility.VISIBLE, help_text="Specifies who can see this tool."
+        choices=Visibility.choices, default=Visibility.VISIBLE, help_text="Specifies who can see this tool"
+    )
+    _commissioned_date = models.DateField(
+        db_column="commissioned_date",
+        verbose_name="commissioned date",
+        null=True,
+        blank=True,
+        help_text="The date this tool was commissioned",
+    )
+    _decommissioned_date = models.DateField(
+        db_column="decommissioned_date",
+        verbose_name="decommissioned date",
+        null=True,
+        blank=True,
+        help_text="The date this tool was decommissioned",
     )
     _description = models.TextField(
         db_column="description",
@@ -1661,6 +1676,24 @@ class Tool(SerializationByNameModel):
     def serial(self, value):
         self.raise_setter_error_if_child_tool("serial")
         self._serial = value
+
+    @property
+    def commissioned_date(self):
+        return self.parent_tool.commissioned_date if self.is_child_tool() else self._commissioned_date
+
+    @commissioned_date.setter
+    def commissioned_date(self, value):
+        self.raise_setter_error_if_child_tool("commissioned_date")
+        self._commissioned_date = value
+
+    @property
+    def decommissioned_date(self):
+        return self.parent_tool.decommissioned_date if self.is_child_tool() else self._decommissioned_date
+
+    @decommissioned_date.setter
+    def decommissioned_date(self, value):
+        self.raise_setter_error_if_child_tool("decommissioned_date")
+        self._decommissioned_date = value
 
     @property
     def image(self):
@@ -2484,6 +2517,12 @@ class Tool(SerializationByNameModel):
             if self.parent_tool_id == self.id:
                 errors["parent_tool"] = _("You cannot select the parent to be the tool itself.")
         else:
+            if (
+                self._commissioned_date
+                and self._decommissioned_date
+                and self._decommissioned_date < self._commissioned_date
+            ):
+                errors["_decommissioned_date"] = _("The decommissioned date cannot be before the commissioned date.")
             from NEMO.views.customization import ToolCustomization, CoreFacilityCustomization
 
             if not self._category:
