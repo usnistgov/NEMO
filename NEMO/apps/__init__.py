@@ -55,6 +55,7 @@ def init_admin_site():
     )
     from NEMO.admin import ProjectAdmin, CoreFacilityAdmin
     from django.contrib import admin
+    from django.utils.text import capfirst
 
     # customize the site
     site_title = ApplicationCustomization.get("site_title", raise_exception=False)
@@ -68,6 +69,10 @@ def init_admin_site():
     )
     CoreFacilityAdmin.get_external_id.short_description = CoreFacilityCustomization.get(
         "core_facility_external_id_name", raise_exception=False
+    )
+    # update the short_description for project's managers (PIs) here after initialization
+    ProjectAdmin.get_managers.short_description = capfirst(
+        ProjectsAccountsCustomization.get_project_manager_name(plural=True, short=True, raise_exception=False)
     )
 
 

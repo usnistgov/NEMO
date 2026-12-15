@@ -78,7 +78,7 @@
                             id="pi_project"
                             class="form-control"
                             style="text-align-last:center"
-                            title="Select a project you are the PI for to see all usage for that project">
+                            title="Select a project you are the {{ project_manager_short_name }} for to see all usage for that project">
                         <option selected value="">All</option>
                         {% regroup managed_projects by account as projects_by_account %}
                         {% for project_by_account in projects_by_account %}

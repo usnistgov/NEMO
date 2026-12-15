@@ -3375,7 +3375,13 @@ class Project(SerializationByNameModel):
 
     def display_with_managers(self):
         managers = ", ".join([manager.get_name() for manager in self.manager_set.all()])
-        managers = f" (PI{'s' if self.manager_set.count() > 1 else ''}: {managers})" if managers else ""
+        if managers:
+            from NEMO.views.customization import ProjectsAccountsCustomization
+
+            managers_name = ProjectsAccountsCustomization.get_project_manager_name(
+                plural=self.manager_set.count() > 1, short=True
+            )
+            managers = f" ({managers_name}: {managers})"
         return f"{self.get_display()}{managers}"
 
     def display_with_status(self):

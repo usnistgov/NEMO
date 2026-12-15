@@ -16,6 +16,7 @@ from django.db.models.fields.files import FieldFile
 from django.forms import BaseInlineFormSet, ModelMultipleChoiceField
 from django.template.defaultfilters import linebreaksbr, urlencode
 from django.utils.safestring import mark_safe
+from django.utils.text import capfirst
 from mptt.admin import DraggableMPTTAdmin, MPTTAdminForm, TreeRelatedFieldListFilter
 
 from NEMO.actions import (
@@ -950,6 +951,10 @@ class ProjectAdminForm(forms.ModelForm):
             self.fields["application_identifier"].label = ProjectsAccountsCustomization.get(
                 "project_application_identifier_name"
             )
+        if "managers" in self.fields:
+            project_managers_name = capfirst(ProjectsAccountsCustomization.get_project_manager_name(plural=True))
+            self.fields["managers"].label = project_managers_name
+            self.fields["managers"].widget.verbose_name = project_managers_name
         set_reverse_many_to_many_admin_field(self, "members", "user_set")
         set_reverse_many_to_many_admin_field(self, "managers", "manager_set")
 
@@ -1559,6 +1564,10 @@ class UserAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["training_required"].label = f'{ApplicationCustomization.get("facility_rules_name")} required'
+        if "managed_projects" in self.fields:
+            self.fields["managed_projects"].help_text = (
+                f"Select the projects for which this user is one of the {ProjectsAccountsCustomization.get_project_manager_name(plural=True)}."
+            )
         set_reverse_many_to_many_admin_field(self, "tool_qualifications", "qualifications")
         set_reverse_many_to_many_admin_field(self, "backup_owner_on_tools", "backup_for_tools")
         set_reverse_many_to_many_admin_field(self, "superuser_on_tools", "superuser_for_tools")

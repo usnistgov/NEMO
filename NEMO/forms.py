@@ -19,6 +19,7 @@ from django.forms import (
 )
 from django.forms.utils import ErrorDict, ErrorList
 from django.utils import timezone
+from django.utils.text import capfirst
 from django.utils.translation import gettext_lazy as _
 
 from NEMO.models import (
@@ -58,7 +59,7 @@ from NEMO.utilities import (
     new_model_copy,
     quiet_int,
 )
-from NEMO.views.customization import ToolCustomization, UserRequestsCustomization
+from NEMO.views.customization import ProjectsAccountsCustomization, ToolCustomization, UserRequestsCustomization
 
 
 class UserForm(ModelForm):
@@ -96,6 +97,9 @@ class ProjectForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        project_managers_name = capfirst(ProjectsAccountsCustomization.get_project_manager_name(plural=True))
+        self.fields["managers"].label = project_managers_name
+        self.fields["managers"].widget.verbose_name = project_managers_name
         if self.instance.pk:
             self.fields["managers"].initial = self.instance.manager_set.all()
 

@@ -57,6 +57,58 @@
                 </ul>
             </div>
         </div>
+        {% if user_profile.managed_accounts.all or user_profile.managed_projects.all %}
+            <div class="panel panel-default" id="user-managed-accounts-and-projects-panel">
+                <div class="panel-body">
+                    <h3 style="margin-top: 0">Managed accounts and projects</h3>
+                    <ul>
+                        {% if user_profile.managed_accounts.all %}
+                            <li>
+                                Managed accounts:
+                                <ul>
+                                    {% for managed_account in user_profile.managed_accounts.all %}
+                                        <li>
+                                            {{ managed_account.name }}
+                                            {% if user.is_accounting_officer or user.is_user_office or user.is_facility_manager or user.is_superuser %}
+                                                <a style="text-decoration: none;
+                                                          color: inherit"
+                                                   title="Go to the account's page"
+                                                   href="{% url "account" managed_account.id %}"><i aria-hidden="true" style="font-size: small;" class="glyphicon glyphicon-link"></i></a>
+                                            {% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </li>
+                        {% endif %}
+                        {% if user_profile.managed_projects.all %}
+                            <li>
+                                {% if user == user_profile %}
+                                    You are
+                                {% else %}
+                                    This user is
+                                {% endif %}
+                                the {{ project_manager_name }}
+                                {% if project_manager_short_name != project_manager_name %}({{ project_manager_short_name }}){% endif %}
+                                for the following projects:
+                                <ul>
+                                    {% for managed_project in user_profile.managed_projects.all %}
+                                        <li>
+                                            {{ managed_project.get_display }}
+                                            {% if user.is_accounting_officer or user.is_user_office or user.is_facility_manager or user.is_superuser %}
+                                                <a style="text-decoration: none;
+                                                          color: inherit"
+                                                   title="Go to the project's page"
+                                                   href="{% url "project" managed_project.id %}"><i aria-hidden="true" style="font-size: small;" class="glyphicon glyphicon-link"></i></a>
+                                            {% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </div>
+            </div>
+        {% endif %}
         <div class="panel panel-default" id="user-projects-panel">
             <div class="panel-body">
                 <h3 style="margin-top: 0">Projects</h3>
@@ -187,47 +239,11 @@
                 </div>
             </div>
         {% endif %}
-        {% if user_profile.managed_users.all or user_profile.supervisors.all or user_profile.managed_projects.all or user_profile.managed_accounts.all %}
+        {% if user_profile.managed_users.all or user_profile.supervisors.all %}
             <div class="panel panel-default" id="user-management-panel">
                 <div class="panel-body">
                     <h3 style="margin-top: 0">Management</h3>
                     <ul>
-                        {% if user_profile.managed_accounts.all %}
-                            <li>
-                                Managed accounts:
-                                <ul>
-                                    {% for managed_account in user_profile.managed_accounts.all %}
-                                        <li>
-                                            {{ managed_account.name }}
-                                            {% if user.is_accounting_officer or user.is_user_office or user.is_facility_manager or user.is_superuser %}
-                                                <a style="text-decoration: none;
-                                                          color: inherit"
-                                                   title="Go to the account's page"
-                                                   href="{% url "account" managed_account.id %}"><i aria-hidden="true" style="font-size: small;" class="glyphicon glyphicon-link"></i></a>
-                                            {% endif %}
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            </li>
-                        {% endif %}
-                        {% if user_profile.managed_projects.all %}
-                            <li>
-                                Managed projects:
-                                <ul>
-                                    {% for managed_project in user_profile.managed_projects.all %}
-                                        <li>
-                                            {{ managed_project.get_display }}
-                                            {% if user.is_accounting_officer or user.is_user_office or user.is_facility_manager or user.is_superuser %}
-                                                <a style="text-decoration: none;
-                                                          color: inherit"
-                                                   title="Go to the project's page"
-                                                   href="{% url "project" managed_project.id %}"><i aria-hidden="true" style="font-size: small;" class="glyphicon glyphicon-link"></i></a>
-                                            {% endif %}
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            </li>
-                        {% endif %}
                         {% if user_profile.managed_users.all %}
                             <li>
                                 Managed users:

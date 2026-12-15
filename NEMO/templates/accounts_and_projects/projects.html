@@ -2,7 +2,7 @@
 {% load custom_tags_and_filters %}
 {% block title %}Projects{% endblock %}
 {% block content %}
-    <h1 style="margin-bottom: 30px">Managed projects</h1>
+    <h1 style="margin-bottom: 30px">Projects where you are the {{ project_manager_name }}</h1>
     {% regroup managed_projects by active as grouped_projects %}
     {% for group in grouped_projects %}
         {% if group.grouper %}

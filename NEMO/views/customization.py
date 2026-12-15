@@ -24,6 +24,7 @@ from django.shortcuts import redirect, render
 from django.template import Context, Template, TemplateDoesNotExist
 from django.template.loader import get_template
 from django.utils import timezone
+from django.utils.text import capfirst
 from django.views.decorators.http import require_GET, require_POST
 
 from NEMO.apps import init_admin_site
@@ -347,6 +348,9 @@ class ProjectsAccountsCustomization(CustomizationBase):
         "project_type_allow_multiple": "",
         "account_enable_manager_edit_mode": "",
         "project_hide_project_info": "",
+        "project_manager_name": "principal investigator",
+        "project_manager_name_plural": "principal investigators",
+        "project_manager_short_name": "PI",
     }
 
     def validate(self, name, value):
@@ -355,6 +359,27 @@ class ProjectsAccountsCustomization(CustomizationBase):
                 Template(value).render(Context({"project": Project()}))
             except Exception as e:
                 raise ValidationError(str(e))
+
+    @classmethod
+    def set(cls, name, value):
+        super().set(name, value)
+        from NEMO.admin import ProjectAdmin
+
+        if name == "project_application_identifier_name":
+            ProjectAdmin.get_application_identifier.short_description = cls.get(name)
+        if name and name in ["project_manager_name", "project_manager_name_plural", "project_manager_short_name"]:
+            ProjectAdmin.get_managers.short_description = capfirst(
+                cls.get_project_manager_name(plural=True, short=True)
+            )
+
+    @classmethod
+    def get_project_manager_name(cls, plural=False, short=False, raise_exception=True) -> str:
+        # Returns the name used for project managers (i.e. "principal investigator", "PIs" etc.)
+        if short:
+            short_name = cls.get("project_manager_short_name", raise_exception)
+            if short_name:
+                return f"{short_name}s" if plural else short_name
+        return cls.get("project_manager_name_plural" if plural else "project_manager_name", raise_exception)
 
 
 @customization(key="user", title="User")
