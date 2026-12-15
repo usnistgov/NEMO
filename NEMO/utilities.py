@@ -1016,6 +1016,7 @@ def new_model_copy(instance: Model):
     new_instance.pk = None
     new_instance._state.adding = True
     new_instance._state.fields_cache.clear()
+    new_instance.__dict__.pop("_prefetched_objects_cache", None)
     return new_instance
 
 
