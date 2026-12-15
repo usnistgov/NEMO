@@ -389,8 +389,10 @@ class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
         CustomizationBase.invalidate_cache()
         account = Account.objects.create(name="Privacy Account")
         self.project = Project.objects.create(name="Private Project", account=account)
-        self.tool = Tool.objects.create(name="History Tool", _operational=True)
-        self.viewer = User.objects.create(username="viewer", first_name="History", last_name="Viewer")
+        self.tool = Tool.objects.create(name="History Tool", _category="category", _operational=True)
+        self.viewer = User.objects.create(
+            username="viewer", first_name="History", last_name="Viewer", training_required=False
+        )
         self.owner = User.objects.create(username="owner", first_name="Event", last_name="Owner")
         self.staff = User.objects.create(
             username="history_staff", first_name="History", last_name="Staff", is_staff=True
@@ -470,7 +472,7 @@ class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
                     self.assertEqual(len(rows), 2)
                     self.assertIn("Project", rows[0])
 
-    def test_tool_staff_without_global_staff_role_can_access_hidden_history_without_project_info(self):
+    def test_tool_staff_without_global_staff_role_can_access_hidden_history_with_project_info(self):
         self.set_privacy(history=True, project=True)
         self.tool._staff.add(self.viewer)
         self.login_as(self.viewer)
@@ -482,12 +484,16 @@ class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
                 response = self.client.post(self.url, data)
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "Event Owner")
-                self.assertNotContains(response, self.project.name)
+                self.assertContains(response, self.project.name)
+                if export:
+                    rows = list(csv.reader(StringIO(response.content.decode())))
+                    self.assertEqual(len(rows), 2)
+                    self.assertIn("Project", rows[0])
 
     def test_hidden_history_tab_is_visible_to_tool_staff_only(self):
         self.set_privacy(history=True, project=False)
         self.tool._staff.add(self.viewer)
-        url = reverse("tool_control", kwargs={"tool_id": self.tool.id})
+        url = reverse("tool_status", kwargs={"tool_id": self.tool.id})
 
         self.login_as(self.viewer)
         response = self.client.get(url)
