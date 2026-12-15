@@ -470,7 +470,7 @@ class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
                     self.assertEqual(len(rows), 2)
                     self.assertIn("Project", rows[0])
 
-    def test_tool_staff_without_global_staff_role_cannot_bypass_privacy(self):
+    def test_tool_staff_without_global_staff_role_can_access_hidden_history_without_project_info(self):
         self.set_privacy(history=True, project=True)
         self.tool._staff.add(self.viewer)
         self.login_as(self.viewer)
@@ -480,16 +480,22 @@ class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
                 if export:
                     data["csv"] = export
                 response = self.client.post(self.url, data)
-                self.assertEqual(response.status_code, 403)
-        self.set_privacy(history=False, project=True)
-        for export in (None, "all", "pre", "run"):
-            with self.subTest(export=export):
-                data = {"show_project_info": "true"}
-                if export:
-                    data["csv"] = export
-                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "Event Owner")
                 self.assertNotContains(response, self.project.name)
+
+    def test_hidden_history_tab_is_visible_to_tool_staff_only(self):
+        self.set_privacy(history=True, project=False)
+        self.tool._staff.add(self.viewer)
+        url = reverse("tool_control", kwargs={"tool_id": self.tool.id})
+
+        self.login_as(self.viewer)
+        response = self.client.get(url)
+        self.assertContains(response, "Run Data History")
+
+        self.login_as(self.owner)
+        response = self.client.get(url)
+        self.assertNotContains(response, "Run Data History")
 
     def test_project_info_is_omitted_when_not_requested(self):
         self.set_privacy(history=False, project=False)

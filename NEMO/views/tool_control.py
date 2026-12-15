@@ -227,7 +227,8 @@ def tool_config_history(request, tool_id):
 @require_POST
 def usage_data_history(request, tool_id):
     """This method return a dictionary of headers and rows containing run_data information for Usage Events"""
-    user_is_staff = request.user.is_any_part_of_staff
+    tool = get_object_or_404(Tool, pk=tool_id)
+    user_is_staff = request.user.is_any_part_of_staff or request.user.is_staff_on_tool(tool)
     if ToolControlCustomization.get_bool("tool_control_hide_data_history_users") and not user_is_staff:
         return HttpResponseForbidden("You do not have permission to view usage data history.")
 
@@ -242,7 +243,7 @@ def usage_data_history(request, tool_id):
     if not last and not start and not end:
         # Default to last 25 records
         last = 25
-    tool_family_ids = Tool.objects.get(pk=tool_id).get_family_tool_ids()
+    tool_family_ids = tool.get_family_tool_ids()
     usage_events = UsageEvent.objects.filter(tool_id__in=tool_family_ids).select_related(
         "user", "operator", "project", "tool"
     )
