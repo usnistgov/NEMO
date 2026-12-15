@@ -1010,11 +1010,12 @@ def create_ics(
     return attachment
 
 
-def new_model_copy(instance):
+def new_model_copy(instance: Model):
     new_instance = deepcopy(instance)
     new_instance.id = None
     new_instance.pk = None
     new_instance._state.adding = True
+    new_instance._state.fields_cache.clear()
     return new_instance
 
 
