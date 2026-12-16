@@ -38,7 +38,7 @@
         {% if personal_schedule %}
             "color": "{{ x.area.get_calendar_personal_schedule_color }}"
         {% elif x.project and x.project.get_calendar_color %}
-            "color": "{{ x.project.get_calendar_color }}",
+            "color": "{{ x.project.get_calendar_color }}"
         {% else %}
             "color": "{{ x.area.get_calendar_usage_color }}"
         {% endif %}
