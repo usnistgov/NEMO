@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlparse
+
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
@@ -72,3 +74,54 @@ class UserTestCase(NEMOTestCaseMixin, TestCase):
         user.save()
         response = self.client.post(reverse("impersonate"), data={"user_id": user_2.id})
         self.assertEqual(response.status_code, 302)
+
+    def test_impersonate_requires_login(self):
+        session = self.client.session
+        session["anonymous_state"] = "preserved"
+        session.save()
+        session_data = dict(self.client.session)
+
+        for request in (
+            lambda: self.client.get(reverse("impersonate")),
+            lambda: self.client.post(reverse("impersonate"), data={"user_id": 1}),
+        ):
+            response = request()
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.url, f"{reverse('login')}?next={reverse('impersonate')}")
+            self.assertEqual(dict(self.client.session), session_data)
+
+    def test_unimpersonate_requires_login(self):
+        session = self.client.session
+        session["impersonate_id"] = 1
+        session["impersonated_user"] = "Test User"
+        session.save()
+        session_data = dict(self.client.session)
+
+        response = self.client.get(f"{reverse('impersonate')}?unimpersonate")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urlparse(response.url).path, reverse("login"))
+        self.assertEqual(parse_qs(urlparse(response.url).query)["next"], [f"{reverse('impersonate')}?unimpersonate"])
+        self.assertEqual(dict(self.client.session), session_data)
+
+    def test_impersonate_rejects_invalid_user_id(self):
+        admin = create_user_and_project(is_staff=True)[0]
+        admin.is_superuser = True
+        admin.save()
+        self.login_as(admin)
+        self.client.raise_request_exception = False
+
+        for data in ({}, {"user_id": "not-an-id"}):
+            response = self.client.post(reverse("impersonate"), data=data)
+            self.assertEqual(response.status_code, 400)
+
+    def test_impersonate_returns_not_found_for_unknown_user(self):
+        admin = create_user_and_project(is_staff=True)[0]
+        admin.is_superuser = True
+        admin.save()
+        self.login_as(admin)
+        self.client.raise_request_exception = False
+
+        response = self.client.post(reverse("impersonate"), data={"user_id": 99999999})
+
+        self.assertEqual(response.status_code, 404)
