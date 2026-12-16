@@ -6,7 +6,7 @@ from urllib.parse import urljoin, urlparse
 from django.conf import settings
 from django.contrib.auth import REDIRECT_FIELD_NAME, authenticate, get_backends, login
 from django.contrib.auth.backends import ModelBackend
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_not_required, login_required
 from django.contrib.auth.middleware import RemoteUserMiddleware
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -260,6 +260,7 @@ class LDAPAuthenticationBackend(ModelBackend):
 
 @require_http_methods(["GET", "POST"])
 @sensitive_post_parameters("password")
+@login_not_required
 def login_user(request):
     # check to make sure we don't have a misconfiguration. pre-authentication backends need to use middleware
     response = check_pre_authentication_backends(request)
@@ -298,6 +299,7 @@ def login_user(request):
 
 
 @require_GET
+@login_not_required
 def authorization_failed(request):
     authorization_page = get_media_file_contents("authorization_failed.html")
     return render(request, "authorization_failed.html", {"authorization_failed": authorization_page})
