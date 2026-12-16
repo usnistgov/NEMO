@@ -92,8 +92,6 @@ class URLAuthenticationTests(TestCase):
                     method, "/authentication-test/", data="", content_type="application/json"
                 )
                 request.user = AnonymousUser()
-                request.session = {}
-                request._dont_enforce_csrf_checks = True
                 try:
                     response = callback(request, *args, **kwargs)
                 except PermissionDenied:
