@@ -6,9 +6,10 @@ from urllib.parse import urljoin, urlparse
 from django.conf import settings
 from django.contrib.auth import REDIRECT_FIELD_NAME, authenticate, get_backends, login
 from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth.decorators import login_not_required, login_required
 from django.contrib.auth.middleware import RemoteUserMiddleware
-from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect
-from django.shortcuts import redirect, render
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, HttpResponseRedirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import resolve, reverse
 from django.utils.decorators import method_decorator
 from django.utils.module_loading import import_string
@@ -259,6 +260,7 @@ class LDAPAuthenticationBackend(ModelBackend):
 
 @require_http_methods(["GET", "POST"])
 @sensitive_post_parameters("password")
+@login_not_required
 def login_user(request):
     # check to make sure we don't have a misconfiguration. pre-authentication backends need to use middleware
     response = check_pre_authentication_backends(request)
@@ -297,11 +299,13 @@ def login_user(request):
 
 
 @require_GET
+@login_not_required
 def authorization_failed(request):
     authorization_page = get_media_file_contents("authorization_failed.html")
     return render(request, "authorization_failed.html", {"authorization_failed": authorization_page})
 
 
+@login_required
 @require_http_methods(["GET", "POST"])
 def impersonate(request):
     impersonate_middleware_name = get_full_class_name(ImpersonateMiddleware)
@@ -317,8 +321,11 @@ def impersonate(request):
         return HttpResponseForbidden()
     user: User = request.user
     if request.method == "POST":
-        user_id = request.POST["user_id"]
-        impersonated_user: User = User.objects.get(pk=user_id)
+        try:
+            user_id = int(request.POST.get("user_id"))
+        except (TypeError, ValueError):
+            return HttpResponseBadRequest("Invalid user ID")
+        impersonated_user: User = get_object_or_404(User, pk=user_id)
         # check roles to make sure regular users cannot impersonate admins or facility managers
         if user.is_superuser:
             pass
@@ -329,8 +336,8 @@ def impersonate(request):
         else:
             # Anyone else (staff non admin, non facility manager and regular users) can only impersonate regular users
             if impersonated_user.is_any_part_of_staff:
-                return HttpResponseForbidden("You cannot only impersonate regular users")
-        request.session["impersonate_id"] = int(user_id)
+                return HttpResponseForbidden("You can only impersonate regular users")
+        request.session["impersonate_id"] = user_id
         request.session["impersonated_user"] = str(impersonated_user)
         return redirect(reverse("landing"))
     else:

@@ -6,7 +6,7 @@ from django.apps import apps
 from django.conf import settings
 from django.conf.urls import include
 from django.contrib import admin
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_not_required, login_required
 from django.contrib.auth.views import LogoutView
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import HttpResponse
@@ -166,11 +166,13 @@ for app in apps.get_app_configs():
 # The order matters for some tests to run properly
 urlpatterns += [
     # Health check
-    path("health/", lambda request: HttpResponse("OK"), name="health_check"),
+    path("health/", login_not_required(lambda request: HttpResponse("OK")), name="health_check"),
     # Authentication & error pages:
     path("login/", authentication.login_user, name="login"),
     path(
-        "logout/", LogoutView.as_view(next_page="landing" if not settings.LOGOUT_REDIRECT_URL else None), name="logout"
+        "logout/",
+        login_not_required(LogoutView.as_view(next_page="landing" if not settings.LOGOUT_REDIRECT_URL else None)),
+        name="logout",
     ),
     path("impersonate/", authentication.impersonate, name="impersonate"),
     path("authorization_failed/", authentication.authorization_failed, name="authorization_failed"),
@@ -531,7 +533,10 @@ urlpatterns += [
     path("safety/safety_data_sheets/", safety.safety_data_sheets, name="safety_data_sheets"),
     path("safety/safety_data_sheets/export/", safety.export_safety_data_sheets, name="export_safety_data_sheets"),
     # For backwards compatibility
-    path("safety_data_sheets/", RedirectView.as_view(pattern_name="safety_data_sheets", permanent=True)),
+    path(
+        "safety_data_sheets/",
+        login_required(RedirectView.as_view(pattern_name="safety_data_sheets", permanent=True)),
+    ),
     # Knowledge base
     path("knowledge_base/", knowledge_base.knowledge_base, name="knowledge_base"),
     re_path(
@@ -597,7 +602,7 @@ urlpatterns += [
     path("self_log_in/", area_access.self_log_in, name="self_log_in"),
     path("self_log_out/", area_access.self_log_out, name="self_log_out"),
     # For backwards compatibility
-    path("usage/", RedirectView.as_view(pattern_name="user_usage", permanent=True), name="usage"),
+    path("usage/", login_required(RedirectView.as_view(pattern_name="user_usage", permanent=True)), name="usage"),
     # Facility usage:
     path("usage/user/", usage.user_usage, name="user_usage"),
     path("usage/staff/", usage.staff_usage, name="staff_usage"),
@@ -653,7 +658,7 @@ urlpatterns += [
     # Favicon
     path(
         "favicon.ico",
-        RedirectView.as_view(url=staticfiles_storage.url("favicon.ico")),
+        login_not_required(RedirectView.as_view(url=staticfiles_storage.url("favicon.ico"))),
     ),
 ]
 
