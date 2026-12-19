@@ -12,5 +12,10 @@
         {% if not no_links %}<a href="https://www.nist.gov/cnst" target="_blank">{% endif %}
             Developed by CNST, NIST
             {% if not no_links %}</a>{% endif %}
+        {% with extra_footer=customizations|get_item:"extra_footer" %}
+            {% if extra_footer %}
+                {% render_template_string extra_footer "no_links" no_links|default:False %}
+            {% endif %}
+        {% endwith %}
     </div>
 </footer>

@@ -188,7 +188,7 @@ def project_selection_display(project):
 
 @register.simple_tag
 def render_template_string(template_string, obj_name, obj):
-    contents = str(obj) if obj else ""
+    contents = str(obj) if obj and not isinstance(obj, bool) else ""
     try:
         contents = Template(template_string).render(Context({obj_name: obj}))
     except:

@@ -1,20 +1,24 @@
-body.logout-error {
+body.logout-error
+{
 	background-color: red;
 	color: white;
 }
 
-body.logout-warning {
+body.logout-warning
+{
 	background-color: orange;
 	color: white;
 }
 
-body.logout-success {
+body.logout-success
+{
 	background-color: green;
 	color: white;
 }
 
-#area-container {
-	min-height: calc(100vh - 61px);
+#area-container
+{
+	flex: 1 0 auto;
 	overflow: auto;
 	padding-left:20px; padding-right:20px;
 }

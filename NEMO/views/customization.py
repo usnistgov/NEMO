@@ -278,6 +278,7 @@ class ApplicationCustomization(CustomizationBase):
         "facility_rules_name": "Facility rules tutorial",
         "facility_rules_required_message": '{% load static %}\n<a href="{% url \'facility_rules\' %}">\n  <div class="well clearfix">\n    <div class="col-lg-2 text-center">\n      <img src="{% static \'icons/caution.png\' %}" alt="Caution image" height="128" width="128">\n    </div>\n    <div class="col-lg-8 text-center">\n      <h2>{{ facility_name }} Rules Tutorial</h2>\n      <p style="text-align: center">\nYou must complete your {{ facility_name }} rules tutorial before you can make reservations or use {{ facility_name }} tools. Click here to begin the tutorial.\n      </p>\n    </div>\n    <div class="col-lg-2 text-center">\n      <img src="{% static \'icons/agreement.png\' %}" alt="Agreement icon" height="128" width="128">\n    </div>\n  </div>\n</a>',
         "site_title": "NEMO",
+        "extra_footer": "",
         "self_log_in": "",
         "self_log_out": "",
         "calendar_login_logout": "",
@@ -306,6 +307,14 @@ class ApplicationCustomization(CustomizationBase):
         context_dict = super().context()
         context_dict["badge_readers"] = BadgeReader.objects.all()
         return context_dict
+
+    def validate(self, name, value):
+        if name == "extra_footer" and value:
+            try:
+                Template(value).render(Context({"no_links": False}))
+                Template(value).render(Context({"no_links": True}))
+            except Exception as e:
+                raise ValidationError(str(e))
 
     def save(self, request, element=None):
         errors = super().save(request, element)

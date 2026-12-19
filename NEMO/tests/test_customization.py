@@ -1,5 +1,6 @@
 from datetime import date, datetime
 
+from django.template.loader import render_to_string
 from django.test import TestCase
 from django.urls import reverse
 
@@ -299,3 +300,64 @@ class UserPreferenceDefaultsTestCase(NEMOTestCaseMixin, TestCase):
         self.assertEqual(legacy_preferences.email_send_reservation_reminders, EmailNotificationType.OFF)
         self.assertEqual(legacy_preferences.email_send_reservation_ending_reminders, EmailNotificationType.OFF)
         self.assertEqual(legacy_preferences.email_send_recurring_charges_reminder_emails, EmailNotificationType.OFF)
+
+
+class ExtraFooterCustomizationTestCase(NEMOTestCaseMixin, TestCase):
+    def setUp(self):
+        self.admin = User.objects.create(
+            username="footer_admin",
+            first_name="Footer",
+            last_name="Admin",
+            email="footer_admin@example.com",
+            is_superuser=True,
+        )
+        self.login_as(self.admin)
+
+    def test_application_customization_displays_extra_footer_and_no_links_help(self):
+        self.assertEqual(ApplicationCustomization.get("extra_footer"), "")
+        response = self.client.get(reverse("customization", args=["application"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="extra_footer"')
+        self.assertContains(response, "no_links")
+
+    def test_save_valid_and_invalid_extra_footer(self):
+        custom_html = '<br>{% if not no_links %}<a href="https://example.org">Operated by My Lab</a>{% else %}Operated by My Lab{% endif %}'
+        response = self.client.post(
+            reverse("customize", args=["application"]),
+            data={
+                "facility_name": "Facility",
+                "site_title": "NEMO",
+                "extra_footer": custom_html,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(ApplicationCustomization.get("extra_footer"), custom_html)
+
+        invalid_response = self.client.post(
+            reverse("customize", args=["application"]),
+            data={
+                "facility_name": "Facility",
+                "site_title": "NEMO",
+                "extra_footer": "{% if not no_links %}unclosed",
+            },
+        )
+        self.assertEqual(invalid_response.status_code, 200)
+        self.assertContains(invalid_response, "has-error")
+        self.assertEqual(ApplicationCustomization.get("extra_footer"), custom_html)
+
+    def test_footer_renders_extra_footer_with_and_without_no_links(self):
+        custom_html = '- {% if not no_links %}<a href="https://example.org">My Lab</a>{% else %}My Lab{% endif %}'
+        ApplicationCustomization.set("extra_footer", custom_html)
+
+        landing_response = self.client.get(reverse("landing"))
+        self.assertEqual(landing_response.status_code, 200)
+        self.assertContains(landing_response, "Developed by CNST, NIST")
+        self.assertContains(landing_response, '<a href="https://example.org">My Lab</a>')
+
+        no_links_footer = render_to_string(
+            "base/footer.html",
+            {"customizations": CustomizationBase.get_all(), "no_links": True},
+        )
+        self.assertIn("My Lab", no_links_footer)
+        self.assertNotIn("https://example.org", no_links_footer)
+        self.assertNotIn("https://www.nist.gov/cnst", no_links_footer)

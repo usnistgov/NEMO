@@ -89,7 +89,7 @@
     <body class="jumbotron-body"
           style="{% if watermark %}background-image:linear-gradient(rgba(255,255,255,0.5), rgba(255,255,255,0.5)), url('{{ MEDIA_URL }}jumbotron_watermark.png'){% endif %}">
         {% block jumbotron_container %}
-            <div id="jumbotron-container" style="min-height: calc(100vh - 61px); padding:10px 30px 0 30px">
+            <div id="jumbotron-container" style="flex: 1 0 auto; padding:10px 30px 0 30px">
                 <div class="container-fluid" style="background:transparent">
                     {% block content %}<div class="row" id="content"></div>{% endblock %}
                     {% block offline_message %}
@@ -125,8 +125,9 @@
 				const top = rect.top; // distance from top of viewport
 				const viewport_height = window.innerHeight;
 
-				// Leave a margin at bottom (70px here)
-				const available = viewport_height - top - 70;
+				// Leave a margin at bottom for the footer
+				const footer_space = $(".page-footer").length ? $(".page-footer").outerHeight(true) + 10 : 10;
+				const available = viewport_height - top - footer_space;
                 const content_height = wrapper_element.scrollHeight;
 
                 // By default, we look for a table, but it could be anything

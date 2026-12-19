@@ -448,18 +448,24 @@ Twitter Typeahead autocomplete dropdown menu isn't chopped off. */
 	background-color: #0097cf;
 }
 
+body:has(.body-container, #jumbotron-container, #area-container, #kiosk-container)
+{
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+}
+
 .page-footer
 {
 	margin-top: 20px;
   	border-top: 1px solid #eee;
-	line-height: 40px;
+	padding: 10px 0;
 	text-align: center;
 }
 
 .body-container
 {
-	/* 100 viewport - header (height+border+margin) - footer (height+border+margin) */
-	min-height: calc(100vh - 71px - 61px);
+	flex: 1 0 auto;
 }
 
 .customization-section-title

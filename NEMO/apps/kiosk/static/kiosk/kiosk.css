@@ -8,6 +8,8 @@
 	opacity: .4;
 }
 
-#kiosk-container {
-	min-height: calc(100vh - 61px);overflow: auto
+#kiosk-container
+{
+	flex: 1 0 auto;
+	overflow: auto;
 }
