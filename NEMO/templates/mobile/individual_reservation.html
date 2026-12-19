@@ -23,10 +23,9 @@
     Ending {{ reservation.end }}
     <br>
     <div id="extended_reservation_information_{{ reservation.id }}" class="collapse">
-        {% for question_name, data in reservation.question_data_json.items %}
-            {{ question_name }}: {{ data.user_input }}
-            <br>
-        {% endfor %}
+        {% if reservation.question_data_json %}
+            {% include "dynamic_form/dynamic_form_answers.html" with saved_data=reservation.question_data_json %}
+        {% endif %}
         <div style="height:10px">{# Vertical spacer #}</div>
         {% if reservation.project %}
             {% if customizations|get_item:"project_hide_project_info" != "enabled" or user.is_any_part_of_staff or user == reservation.user %}

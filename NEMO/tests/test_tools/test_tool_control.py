@@ -12,7 +12,9 @@ from django.utils import timezone
 from NEMO.exceptions import RequiredUnansweredQuestionsException
 from NEMO.models import Account, Area, AreaAccessRecord, Customization, Project, StaffCharge, Tool, UsageEvent, User
 from NEMO.tests.test_utilities import NEMOTestCaseMixin
+from NEMO.utilities import BasicDisplayTable
 from NEMO.views.customization import CustomizationBase
+from NEMO.views.tool_control import format_usage_data
 
 
 class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
@@ -381,6 +383,45 @@ class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
         csv_response = self.client.post(url, {"csv": "all", "show_project_info": "true"})
         self.assertEqual(csv_response.status_code, 200)
         self.assertEqual(csv_response["Content-Type"], "text/csv")
+
+    def test_format_usage_data_uses_shared_group_answers(self):
+        now = timezone.now()
+        usage_event = UsageEvent.objects.create(
+            user=self.user,
+            operator=self.staff,
+            project=self.project,
+            tool=self.tool,
+            start=now - timedelta(hours=1),
+            end=now,
+        )
+        run_data = json.dumps(
+            {
+                "items": {
+                    "type": "group",
+                    "title": "Items",
+                    "questions": [{"name": "quantity", "title": "Quantity", "suffix": "kg"}],
+                    "user_input": {"0": {"quantity": "2"}, "1": {"quantity": "3"}},
+                },
+                "tags": {"type": "checkbox", "title": "Tags", "suffix": "items", "user_input": ["one", "two"]},
+                "private": {"type": "textbox", "title": "Private", "readonly": True, "user_input": "hidden"},
+            }
+        )
+
+        table = BasicDisplayTable()
+        format_usage_data(table, usage_event, run_data, "", "")
+
+        self.assertIn(("quantity", "Quantity"), table.headers)
+        self.assertIn(("tags", "Tags"), table.headers)
+        self.assertNotIn(("private", "Private"), table.headers)
+        self.assertEqual(table.rows[0]["quantity"], "3 kg")
+        self.assertEqual(table.rows[-1]["quantity"], "2 kg")
+        self.assertEqual(table.rows[-1]["tags"], "one, two items")
+        self.assertNotIn("private", table.rows[-1])
+
+        csv_table = BasicDisplayTable()
+        format_usage_data(csv_table, usage_event, run_data, "", "all")
+        self.assertEqual(csv_table.rows[0]["quantity"], "3")
+        self.assertEqual(csv_table.rows[-1]["quantity"], "2")
 
 
 class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):

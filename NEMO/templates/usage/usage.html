@@ -179,36 +179,7 @@
                                              margin-top: 15px"></span>Pre run data
                             </div>
                             <div id="{{ u.id }}_pre_run_data" class="collapse {% if not run_data_collapse %}in{% endif %}">
-                                <table class="table table-striped" style="background-color: #fff; margin-top: 10px; margin-bottom: 0">
-                                    {% for question_name, data in u.pre_run_data_json.items %}
-                                        {% if not data.readonly %}
-                                            {% if data.type == 'group' %}
-                                                <tr>
-                                                    <td {% if forloop.first %}style="border-top:none;"{% endif %}>
-                                                        {{ data.title }}
-                                                        {% if data.title|slice:"-1:" != ":" %}:{% endif %}
-                                                    </td>
-                                                    <td style="padding: 0;{% if forloop.first %}border-top:none;{% endif %}">
-                                                        <table class="table table-striped" style="margin-bottom: 0;">
-                                                            {% res_question_tbody data %}
-                                                        </table>
-                                                    </td>
-                                                </tr>
-                                            {% else %}
-                                                <tr>
-                                                    <td {% if forloop.first %}style="border-top:none;"{% endif %}>
-                                                        {{ data.title }}
-                                                        {% if data.title|slice:"-1:" != ":" %}:{% endif %}
-                                                    </td>
-                                                    <td {% if forloop.first %}style="border-top:none;"{% endif %}>
-                                                        {{ data.user_input|linebreaksbr }}
-                                                        {% if data.user_input and data.suffix %}{{ data.suffix }}{% endif %}
-                                                    </td>
-                                                </tr>
-                                            {% endif %}
-                                        {% endif %}
-                                    {% endfor %}
-                                </table>
+                                {% include "dynamic_form/dynamic_form_answers.html" with saved_data=u.pre_run_data_json %}
                             </div>
                         {% endif %}
                         {% if u.post_run_data_json.items %}
@@ -221,36 +192,7 @@
                                              margin-top: 15px"></span>Post run data
                             </div>
                             <div id="{{ u.id }}_post_run_data" class="collapse {% if not run_data_collapse %}in{% endif %}">
-                                <table class="table table-striped" style="background-color: #fff; margin-top:10px; margin-bottom: 0">
-                                    {% for question_name, data in u.post_run_data_json.items %}
-                                        {% if not data.readonly %}
-                                            {% if data.type == 'group' %}
-                                                <tr>
-                                                    <td {% if forloop.first %}style="border-top:none;"{% endif %}>
-                                                        {{ data.title }}
-                                                        {% if data.title|slice:"-1:" != ":" %}:{% endif %}
-                                                    </td>
-                                                    <td style="padding: 0;{% if forloop.first %}border-top:none;{% endif %}">
-                                                        <table class="table table-striped" style="margin-bottom: 0;">
-                                                            {% res_question_tbody data %}
-                                                        </table>
-                                                    </td>
-                                                </tr>
-                                            {% else %}
-                                                <tr>
-                                                    <td {% if forloop.first %}style="border-top:none;"{% endif %}>
-                                                        {{ data.title }}
-                                                        {% if data.title|slice:"-1:" != ":" %}:{% endif %}
-                                                    </td>
-                                                    <td {% if forloop.first %}style="border-top:none;"{% endif %}>
-                                                        {{ data.user_input|linebreaksbr }}
-                                                        {% if data.user_input and data.suffix %}{{ data.suffix }}{% endif %}
-                                                    </td>
-                                                </tr>
-                                            {% endif %}
-                                        {% endif %}
-                                    {% endfor %}
-                                </table>
+                                {% include "dynamic_form/dynamic_form_answers.html" with saved_data=u.post_run_data_json %}
                             </div>
                         {% endif %}
                     </div>

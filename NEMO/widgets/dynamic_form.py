@@ -4,11 +4,11 @@ import random
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from copy import copy
 from json import JSONDecodeError, dumps, loads
 from logging import getLogger
-from typing import Any, Callable, Type
+from typing import Callable, Sequence, Type
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -31,6 +31,69 @@ dynamic_form_logger = getLogger(__name__)
 
 
 GROUP_TYPE_FIELD_KEY = "group"
+
+
+def prepare_questions_and_answers_for_group_rows_for_saved_data(question) -> list[dict]:
+    """Prepare group rows as named child questions with their saved metadata and answers."""
+    question_definitions = question.get("questions", [])
+    if not isinstance(question_definitions, Iterable) or isinstance(question_definitions, (str, bytes, bytearray)):
+        question_definitions = []
+    sub_questions = {
+        sub_question["name"]: sub_question
+        for sub_question in question_definitions
+        if isinstance(sub_question, Mapping) and "name" in sub_question
+    }
+
+    user_input = question.get("user_input", question)
+    if isinstance(user_input, Mapping):
+        input_rows = user_input.items()
+    elif isinstance(user_input, Iterable) and not isinstance(user_input, (str, bytes, bytearray)):
+        input_rows = enumerate(user_input)
+    else:
+        input_rows = ()
+
+    rows = []
+    for row_index, row_data in input_rows:
+        if not isinstance(row_data, Mapping):
+            continue
+        answers = {}
+        for name, value in row_data.items():
+            answer = dict(sub_questions.get(name, {}))
+            answer.update(name=name, user_input=value)
+            answers[name] = answer
+        rows.append({"index": row_index, "answers": answers})
+    return rows
+
+
+def prepare_questions_and_answers_for_saved_data(saved_dynamic_form_data) -> list[dict]:
+    """Prepare saved question answers for display, including group rows."""
+    if not isinstance(saved_dynamic_form_data, Mapping):
+        return []
+    answers = []
+    for question_name, saved_question in saved_dynamic_form_data.items():
+        if not question_name or not isinstance(saved_question, Mapping):
+            continue
+
+        has_answer = "user_input" in saved_question
+        answer = saved_question.get("user_input")
+        question = {key: value for key, value in saved_question.items() if key != "user_input"}
+        question["name"] = question_name
+
+        if question.get("type") == GROUP_TYPE_FIELD_KEY:
+            grp_question = dict(question)
+            if has_answer:
+                grp_question["user_input"] = answer
+            answer = prepare_questions_and_answers_for_group_rows_for_saved_data(grp_question)
+
+        answers.append(
+            {
+                "name": question_name,
+                "question": question,
+                "answer": answer,
+                "has_answer": has_answer,
+            }
+        )
+    return answers
 
 
 def apply_editable_fields(
@@ -94,7 +157,7 @@ class PostUsageQuestion:
         self.max_width = self._init_property("max-width")
         self.maxlength = self._init_property("maxlength")
         self.placeholder = self._init_property("placeholder")
-        self.prefix = self._init_property("prefix")
+        self.prefix: str | None = self._init_property("prefix")
         self.suffix = self._init_property("suffix")
         self.pattern = self._init_property("pattern")
         self.min = self._init_property("min")
@@ -102,6 +165,7 @@ class PostUsageQuestion:
         self.precision = self._init_property("precision")
         self.step = self._init_property("step")
         self.rows = self._init_property("rows")
+        self.calendar = self._init_property("calendar", boolean=True)
         self.auto_resize = self._init_property("auto_resize", boolean=True)
         self.consumable = self._init_property("consumable")
         self.consumable_id = self._init_property("consumable_id")
@@ -117,8 +181,8 @@ class PostUsageQuestion:
             if self._init_property("default_value") is not None
             else self._init_property("default_choice")
         )
-        self.choices = self._init_property("choices")
-        self.labels = self._init_property("labels")
+        self.choices: Sequence = self._init_property("choices")
+        self.labels: Mapping | Sequence = self._init_property("labels")
         self.formula = self._init_property("formula")
         self.options = self._init_property("options")
         self.form_row = self._init_property("form_row")
@@ -141,7 +205,7 @@ class PostUsageQuestion:
     def is_required(self):
         return self.required and not self.readonly
 
-    def _init_property(self, prop: str, boolean: bool = False) -> Any:
+    def _init_property(self, prop: str, boolean: bool = False):
         if boolean:
             return True if prop in self.properties and self.properties[prop] is True else False
         else:
@@ -188,7 +252,7 @@ class PostUsageQuestion:
             answered_question["user_input"] = user_input
         return answered_question
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         extracted = self.extract(request, index)
         return extracted["user_input"] if "user_input" in extracted else None
 
@@ -462,7 +526,7 @@ class PostUsageNumberFieldQuestion(PostUsageTextFieldQuestion):
             result += ")"
         return result
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         value = super().extract_for_formula(request, index)
         return int(value) if value is not None else None
 
@@ -480,7 +544,7 @@ class PostUsageFloatFieldQuestion(PostUsageTextFieldQuestion):
             return f"<script>$('#{self.form_name}').numpad({{'readonly': false, 'hidePlusMinusButton': true, 'hideDecimalButton': false}});</script>"
         return super().render_script(virtual_inputs, item, dynamic_field_name)
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         value = super().extract_for_formula(request, index)
         return float(value) if value is not None else None
 
@@ -551,7 +615,7 @@ class PostUsageFormulaQuestion(PostUsageQuestion):
             answered_question["user_input"] = str(value)
         return answered_question
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         formula_variables = get_expression_variables(self.formula)
         # we need to substitute variables with their real form name
         # i.e. name="test Variable" becomes "df_test_variable" in the form
@@ -649,9 +713,15 @@ class PostUsageGroupQuestion(PostUsageQuestion):
 
     def validate(self):
         super().validate()
+        if self.calendar:
+            raise Exception(f"Calendar cannot be enabled on group question '{self.name}'")
         self.validate_property_exists("questions")
         self.validate_property_exists("max_number")
         for sub_question in self.sub_questions:
+            if sub_question.calendar:
+                raise Exception(
+                    f"Calendar cannot be enabled on sub-question '{sub_question.name}' in group '{self.name}'"
+                )
             if isinstance(sub_question, PostUsageRadioReportProblemQuestion):
                 raise Exception(f"{sub_question.question_type} cannot be used inside a group question")
             sub_question.validate()

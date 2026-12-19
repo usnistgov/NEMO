@@ -1,0 +1,27 @@
+{% load custom_tags_and_filters %}
+<div class="dynamic-form-answers">
+    <table class="table usage-question-answers">
+        <tbody>
+            {% for question_answer in saved_data|dynamic_form_prepare_answers %}
+                {% with data=question_answer.question %}
+                    {% if not data.readonly %}
+                        <tr>
+                            <th class="dynamic-form-answer-question">{{ data.title }}</th>
+                            {% if data.type == 'group' %}
+                                <td class="dynamic-form-answer-value dynamic-form-answer-group">
+                                    <div class="table-responsive dynamic-form-answer-group-wrapper">
+                                        <table class="table table-bordered table-condensed">
+                                            {% include "dynamic_form/dynamic_form_group_answers.html" with rows=question_answer.answer %}
+                                        </table>
+                                    </div>
+                                </td>
+                            {% else %}
+                                <td class="dynamic-form-answer-value">{{ question_answer|dynamic_form_format_answer_value|linebreaksbr }}</td>
+                            {% endif %}
+                        </tr>
+                    {% endif %}
+                {% endwith %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

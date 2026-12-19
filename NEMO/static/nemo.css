@@ -1335,3 +1335,92 @@ li.area-tree-node a, li.area-tree-node a:hover, li.area-tree-node a:focus
     border: 0;
     border-top: 1px solid #eee;
 }
+
+.dynamic-form-answers
+{
+	border: 1px solid #ddd;
+	border-radius: 6px;
+	overflow: hidden;
+	margin: 10px 0;
+	color: #333;
+}
+
+.dynamic-form-answers > .usage-question-answers
+{
+	background-color: #fff;
+	table-layout: fixed;
+	margin: 0;
+	color: #333;
+}
+
+.dynamic-form-answers .dynamic-form-answer-question
+{
+	width: 30%;
+	font-weight: 600;
+	vertical-align: top;
+	background-color: #f5f5f5;
+	color: #333;
+}
+
+.dynamic-form-answers .dynamic-form-answer-value
+{
+	vertical-align: top;
+	overflow-wrap: anywhere;
+	background-color: #fff;
+	color: #333;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group
+{
+	padding: 0;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-wrapper
+{
+	width: 100%;
+	border: 1px solid #ddd;
+	margin-bottom: 0;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-wrapper > .table
+{
+	width: 100%;
+	background-color: #fff;
+	margin: 0;
+	color: #333;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-heading
+{
+	background-color: #f5f5f5;
+	color: #333;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-title
+{
+	max-width: 180px;
+	white-space: normal;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-title summary
+{
+	cursor: pointer;
+	white-space: normal;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-title summary > span
+{
+	display: -webkit-box;
+	max-width: 180px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+
+.dynamic-form-answers .dynamic-form-answer-group-title[open] summary > span
+{
+	display: block;
+	-webkit-line-clamp: unset;
+	overflow: visible;
+}

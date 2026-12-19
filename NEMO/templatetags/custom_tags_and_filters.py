@@ -25,14 +25,79 @@ register = template.Library()
 
 
 @register.filter
+def dynamic_form_prepare_answers(saved_data):
+    from NEMO.widgets.dynamic_form import prepare_questions_and_answers_for_saved_data
+
+    return prepare_questions_and_answers_for_saved_data(saved_data)
+
+
+@register.filter
+def dynamic_form_format_answer_value(question_answer):
+    """Formats the dynamic form answer value"""
+    if not isinstance(question_answer, Mapping):
+        return ""
+
+    if "answer" in question_answer and isinstance(question_answer.get("question"), Mapping):
+        question = question_answer["question"]
+        user_input = question_answer["answer"]
+    else:
+        question = question_answer
+        user_input = question_answer.get("user_input")
+
+    if user_input is None or user_input == "":
+        return ""
+
+    suffix_value = question.get("suffix")
+    suffix = f" {suffix_value}" if suffix_value not in (None, "") else ""
+    if isinstance(user_input, Mapping):
+        user_input = list(user_input.values())
+    if isinstance(user_input, Sequence) and not isinstance(user_input, (str, bytes, bytearray)):
+        return ", ".join(f"{value}{suffix}" for value in user_input if value is not None and value != "")
+    return f"{user_input}{suffix}"
+
+
+def dynamic_form_get_calendar_answers_for_saved_data(saved_data) -> dict:
+    """Returns a dictionary of answers for questions with `calendar: true` for the given saved data."""
+    from NEMO.widgets.dynamic_form import prepare_questions_and_answers_for_saved_data
+
+    if not isinstance(saved_data, Mapping):
+        return {}
+
+    calendar_questions = {
+        name: question
+        for name, question in saved_data.items()
+        if isinstance(question, Mapping) and question.get("type") != "group" and question.get("calendar") is True
+    }
+
+    answers_by_question = {}
+    for question_answer in prepare_questions_and_answers_for_saved_data(calendar_questions):
+        question_name = question_answer["name"]
+        formatted_value = dynamic_form_format_answer_value(question_answer)
+        label = question_answer["question"].get("title") or question_name
+        answers_by_question[question_name] = f"{label}: {formatted_value}" if formatted_value else ""
+
+    return answers_by_question
+
+
+@register.filter
+def calendar_question_answers(saved_data, post_run_data=None):
+    """Render opted-in answers from saved data, with matching post-run names taking precedence."""
+    answers = dynamic_form_get_calendar_answers_for_saved_data(saved_data)
+    if post_run_data is not None:
+        answers.update(dynamic_form_get_calendar_answers_for_saved_data(post_run_data))
+
+    return "\n".join(answer for answer in answers.values() if answer)
+
+
+@register.filter
 def class_name(value):
     return value.__class__.__name__
 
 
 @register.filter
-def is_soon(time):
+def is_soon(time_to_check):
     """'Soon' is defined as within 10 minutes from now."""
-    return time <= timezone.now() + timedelta(minutes=10)
+    return time_to_check <= timezone.now() + timedelta(minutes=10)
 
 
 @register.filter
@@ -104,39 +169,6 @@ def navigation_url(url_name, description, *conditions):
     return ""
 
 
-@register.simple_tag
-def res_question_tbody(data):
-    if not data:
-        return ""
-    dictionary = data.get("user_input", data)
-    if not dictionary:
-        return ""
-
-    input_dict = dictionary[next(iter(dictionary.keys()))]
-    headers = list(input_dict.keys())
-    header_cells = "".join([format_html("<th>{}</th>", h) for h in headers])
-    head_html = format_html("<thead><tr><th>#</th>{}</tr></thead>", mark_safe(header_cells))
-
-    questions = {q["name"]: q for q in data.get("questions", [])}
-    rows = []
-
-    for i, (_, d) in enumerate(dictionary.items(), start=1):
-        data_cells_html = ""
-        for h in headers:
-            question = questions.get(h)
-            suffix = f" {question.get('suffix')}" if question and "suffix" in question else ""
-            user_input = d.get(h)
-            if isinstance(user_input, list):
-                cell_data = ", ".join([u + suffix for u in user_input if u])
-            else:
-                cell_data = user_input + suffix if user_input else ""
-            data_cells_html += format_html("<td>{}</td>", cell_data)
-        rows.append(format_html("<tr><th>{}</th>{}</tr>", i, mark_safe(data_cells_html)))
-
-    body_html = format_html("<tbody>{}</tbody>", mark_safe("".join(rows)))
-    return head_html + body_html
-
-
 @register.filter
 def get_item(dict_or_array, key):
     if isinstance(dict_or_array, Mapping):
@@ -146,6 +178,7 @@ def get_item(dict_or_array, key):
             return dict_or_array[key]
         except IndexError:
             pass
+    return None
 
 
 @register.simple_tag

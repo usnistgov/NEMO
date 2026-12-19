@@ -1,19 +1,371 @@
 import json
+from types import SimpleNamespace
 
 from django.http import QueryDict
+from django.template import Context, Template
 from django.test import TestCase
 
 from NEMO.exceptions import RequiredUnansweredQuestionsException
 from NEMO.models import Tool
 from NEMO.tests.test_utilities import NEMOTestCaseMixin
 from NEMO.utilities import EmptyHttpRequest
-from NEMO.widgets.dynamic_form import DynamicForm, PostUsageGroupQuestion
+from NEMO.widgets.dynamic_form import DynamicForm, PostUsageGroupQuestion, prepare_questions_and_answers_for_saved_data
 
 
 class TestDynamicForm(NEMOTestCaseMixin, TestCase):
 
     def setUp(self):
         self.tool = Tool.objects.create()
+
+    def test_dynamic_form_answer_formatter_handles_suffixes_and_falsey_values(self):
+        from NEMO.templatetags.custom_tags_and_filters import dynamic_form_format_answer_value
+
+        self.assertEqual(dynamic_form_format_answer_value(None), "")
+        self.assertEqual(dynamic_form_format_answer_value({"user_input": None}), "")
+        self.assertEqual(dynamic_form_format_answer_value({"user_input": ""}), "")
+        self.assertEqual(dynamic_form_format_answer_value({"user_input": 0}), "0")
+        self.assertEqual(dynamic_form_format_answer_value({"user_input": False}), "False")
+        self.assertEqual(
+            dynamic_form_format_answer_value({"user_input": [0, False, None, "", "2"], "suffix": "kg"}),
+            "0 kg, False kg, 2 kg",
+        )
+        self.assertEqual(
+            dynamic_form_format_answer_value({"user_input": {"first": 0, "second": False, "empty": ""}}),
+            "0, False",
+        )
+        self.assertEqual(dynamic_form_format_answer_value({"user_input": "answer", "suffix": ""}), "answer")
+        self.assertEqual(
+            dynamic_form_format_answer_value(
+                {"name": "weight", "question": {"title": "Weight", "suffix": "kg"}, "answer": 0, "has_answer": True}
+            ),
+            "0 kg",
+        )
+        self.assertEqual(
+            dynamic_form_format_answer_value(
+                {"name": "empty", "question": {"title": "Empty", "suffix": "kg"}, "answer": None, "has_answer": False}
+            ),
+            "",
+        )
+
+    def test_calendar_enabled_group_question_is_rejected(self):
+        questions = [
+            {
+                "name": "items",
+                "type": "group",
+                "title": "Items",
+                "max_number": 2,
+                "calendar": True,
+                "questions": [{"name": "item", "type": "textbox", "title": "Item"}],
+            }
+        ]
+
+        with self.assertRaisesRegex(Exception, "Calendar cannot be enabled on group question 'items'"):
+            DynamicForm(json.dumps(questions)).validate(self.tool, "pre_usage_question")
+
+    def test_calendar_enabled_group_subquestion_is_rejected(self):
+        questions = [
+            {
+                "name": "items",
+                "type": "group",
+                "title": "Items",
+                "max_number": 2,
+                "questions": [
+                    {"name": "item", "type": "textbox", "title": "Item", "calendar": True},
+                ],
+            }
+        ]
+
+        with self.assertRaisesRegex(Exception, "Calendar cannot be enabled on sub-question 'item' in group 'items'"):
+            DynamicForm(json.dumps(questions)).validate(self.tool, "pre_usage_question")
+
+    def test_calendar_enabled_regular_question_is_allowed(self):
+        questions = [
+            {"name": "note", "type": "textbox", "title": "Note", "calendar": True},
+            {
+                "name": "items",
+                "type": "group",
+                "title": "Items",
+                "max_number": 2,
+                "calendar": False,
+                "questions": [
+                    {"name": "item", "type": "textbox", "title": "Item", "calendar": False},
+                    {"name": "comment", "type": "textbox", "title": "Comment"},
+                ],
+            },
+        ]
+
+        DynamicForm(json.dumps(questions)).validate(self.tool, "pre_usage_question")
+
+    def test_prepare_question_answers_prepares_saved_group_rows_with_child_answers(self):
+        saved_data = {
+            "note": {"type": "textbox", "title": "Note", "user_input": "hello"},
+            "items": {
+                "type": "group",
+                "title": "Items",
+                "questions": [
+                    {"name": "quantity", "title": "Quantity", "suffix": "kg"},
+                    {"name": "comment", "title": "Comment"},
+                ],
+                "user_input": {"0": {"quantity": "2", "unknown": "legacy"}, "1": {"comment": "second"}},
+            },
+            "empty": {"type": "group", "questions": [{"name": "value", "title": "Value"}]},
+        }
+
+        answers = prepare_questions_and_answers_for_saved_data(saved_data)
+
+        self.assertEqual(
+            answers[0],
+            {
+                "name": "note",
+                "question": {"type": "textbox", "title": "Note", "name": "note"},
+                "answer": "hello",
+                "has_answer": True,
+            },
+        )
+        self.assertEqual(answers[1]["name"], "items")
+        self.assertEqual(answers[1]["question"]["questions"], saved_data["items"]["questions"])
+        self.assertEqual(
+            answers[1]["answer"],
+            [
+                {
+                    "index": "0",
+                    "answers": {
+                        "quantity": {
+                            **saved_data["items"]["questions"][0],
+                            "user_input": "2",
+                        },
+                        "unknown": {"name": "unknown", "user_input": "legacy"},
+                    },
+                },
+                {
+                    "index": "1",
+                    "answers": {"comment": {**saved_data["items"]["questions"][1], "user_input": "second"}},
+                },
+            ],
+        )
+        self.assertEqual(answers[2]["name"], "empty")
+        self.assertEqual(answers[2]["answer"], [])
+        self.assertFalse(answers[2]["has_answer"])
+        self.assertEqual(prepare_questions_and_answers_for_saved_data(None), [])
+
+    def test_prepare_question_answers_distinguishes_missing_null_and_falsey_answers(self):
+        answers = prepare_questions_and_answers_for_saved_data(
+            {
+                "missing": {"type": "textbox", "title": "Missing"},
+                "null": {"type": "textbox", "title": "Null", "user_input": None},
+                "empty": {"type": "textbox", "title": "Empty", "user_input": ""},
+                "zero": {"type": "number", "title": "Zero", "user_input": 0},
+                "false": {"type": "checkbox", "title": "False", "user_input": False},
+                "list": {"type": "checkbox", "title": "List", "user_input": []},
+            }
+        )
+
+        self.assertEqual([answer["answer"] for answer in answers], [None, None, "", 0, False, []])
+        self.assertEqual([answer["has_answer"] for answer in answers], [False, True, True, True, True, True])
+
+    def test_group_answers_include_renders_prepared_rows(self):
+        group_data = {
+            "type": "group",
+            "user_input": {
+                "0": {
+                    "amount": "2",
+                    "comment": "<script>\nsecond line",
+                    "count": 0,
+                    "enabled": False,
+                    "private": "private answer",
+                    "legacy": "old",
+                    "untitled": "fallback answer",
+                },
+                "1": {"amount": ["3", "", "4"], "private": "another private answer", "later": "hidden"},
+            },
+            "questions": [
+                {
+                    "name": "amount",
+                    "title": "A very long amount question title that should be shortened with an ellipsis",
+                    "suffix": "kg",
+                },
+                {"name": "comment", "title": "<script>Comment</script>"},
+                {"name": "count", "title": "Count", "suffix": "items"},
+                {"name": "enabled", "title": "Enabled"},
+                {"name": "private", "readonly": True},
+                {"name": "untitled", "title": ""},
+            ],
+        }
+        rows = prepare_questions_and_answers_for_saved_data({"items": group_data})[0]["answer"]
+        template = Template('{% include "dynamic_form/dynamic_form_group_answers.html" with rows=rows %}')
+        rendered = template.render(Context({"rows": rows}))
+
+        long_title = "A very long amount question title that should be shortened with an ellipsis"
+        self.assertIn(f'<summary title="{long_title}"><span>{long_title}</span></summary>', rendered)
+        escaped_title = "&lt;script&gt;Comment&lt;/script&gt;"
+        self.assertIn(f'<summary title="{escaped_title}"><span>{escaped_title}</span></summary>', rendered)
+        self.assertNotIn('<summary title="<script>', rendered)
+        self.assertIn('<summary title="legacy"><span>legacy</span></summary>', rendered)
+        self.assertIn('<summary title="untitled"><span>untitled</span></summary>', rendered)
+        self.assertIn("2 kg", rendered)
+        self.assertIn("3 kg, 4 kg", rendered)
+        self.assertIn("0 items", rendered)
+        self.assertIn("False", rendered)
+        self.assertIn("&lt;script&gt;<br>second line", rendered)
+        self.assertIn("<td></td>", rendered)
+        self.assertNotIn("private", rendered)
+        self.assertNotIn("private answer", rendered)
+        self.assertNotIn("later", rendered)
+        self.assertNotIn("hidden", rendered)
+
+        empty_rows = prepare_questions_and_answers_for_saved_data({"empty": {"type": "group"}})[0]["answer"]
+        self.assertEqual(template.render(Context({"rows": empty_rows})).strip(), "")
+
+    def test_usage_answers_include_renders_plain_answers_and_nested_group_table(self):
+        saved_data = {
+            "note": {"type": "textarea", "title": "Note", "user_input": "<script>unsafe</script>\nsecond line"},
+            "choices": {"type": "checkbox", "title": "Choices", "suffix": "kg", "user_input": ["One", "", "Two"]},
+            "zero": {"type": "number", "title": "Zero", "suffix": "items", "user_input": 0},
+            "flag": {"type": "checkbox", "title": "Flag", "user_input": False},
+            "unanswered": {"type": "textbox", "title": "Unanswered", "suffix": "kg"},
+            "null_answer": {"type": "textbox", "title": "Null answer", "suffix": "kg", "user_input": None},
+            "items": {
+                "type": "group",
+                "title": "Items",
+                "questions": [
+                    {"name": "quantity", "title": "Quantity", "suffix": "kg"},
+                    {"name": "hidden_quantity", "title": "Readonly quantity", "readonly": True},
+                ],
+                "user_input": {"0": {"quantity": "2", "hidden_quantity": "readonly child"}},
+            },
+            "hidden": {"type": "textbox", "title": "Hidden", "readonly": True, "user_input": "secret"},
+        }
+        template = Template('{% include "dynamic_form/dynamic_form_answers.html" with saved_data=saved_data %}')
+        rendered = template.render(Context({"saved_data": saved_data}))
+
+        self.assertIn('class="dynamic-form-answers"', rendered)
+        self.assertIn('class="table usage-question-answers"', rendered)
+        self.assertIn('class="dynamic-form-answer-question"', rendered)
+        self.assertIn('class="dynamic-form-answer-value dynamic-form-answer-group"', rendered)
+        self.assertNotIn('class="table table-striped"', rendered)
+        self.assertIn('class="table table-bordered table-condensed"', rendered)
+        self.assertNotIn("table-striped", rendered)
+        self.assertIn('class="table-responsive dynamic-form-answer-group-wrapper"', rendered)
+        self.assertIn('class="dynamic-form-answer-group-heading"', rendered)
+        self.assertIn('<tr class="active">', rendered)
+        self.assertIn("Note", rendered)
+        self.assertIn("&lt;script&gt;unsafe&lt;/script&gt;<br>second line", rendered)
+        self.assertIn("One kg, Two kg", rendered)
+        self.assertIn("0 items", rendered)
+        self.assertIn("False", rendered)
+        self.assertNotIn("None", rendered)
+        self.assertIn("Items", rendered)
+        self.assertIn("2 kg", rendered)
+        self.assertNotIn("hidden_quantity", rendered)
+        self.assertNotIn("readonly child", rendered)
+        self.assertNotIn("Hidden", rendered)
+        self.assertNotIn("secret", rendered)
+
+    def test_mobile_individual_reservation_uses_shared_answers_table(self):
+        user = SimpleNamespace(id=1, username="alice")
+        reservation_user = SimpleNamespace(username="alice")
+        reservation = SimpleNamespace(
+            id=1,
+            title="Reservation",
+            reservation_item="Tool",
+            user_id=1,
+            user=reservation_user,
+            start="start",
+            end="end",
+            question_data_json={
+                "note": {"type": "textbox", "title": "Note", "user_input": "<script>unsafe</script>"},
+                "items": {
+                    "type": "group",
+                    "title": "Items",
+                    "questions": [
+                        {"name": "quantity", "title": "Quantity"},
+                        {"name": "hidden_quantity", "title": "Readonly quantity", "readonly": True},
+                    ],
+                    "user_input": {"0": {"quantity": "2", "hidden_quantity": "group secret", "legacy": "legacy value"}},
+                },
+                "readonly": {"type": "textbox", "title": "Readonly", "readonly": True, "user_input": "visible"},
+            },
+            project=None,
+            creator=reservation_user,
+            creation_time="created",
+            self_configuration=False,
+            short_notice=False,
+            configurationoption_set=SimpleNamespace(exists=lambda: False, all=lambda: []),
+            additional_information="",
+            missed=False,
+            cancelled=False,
+            has_not_ended=False,
+        )
+        template = Template('{% include "mobile/individual_reservation.html" %}')
+        rendered = template.render(
+            Context({"reservation": reservation, "user": user, "personal_schedule": False, "customizations": {}})
+        )
+
+        self.assertIn('class="table usage-question-answers"', rendered)
+        self.assertIn("Note", rendered)
+        self.assertIn("&lt;script&gt;unsafe&lt;/script&gt;", rendered)
+        self.assertIn("Items", rendered)
+        self.assertIn('<summary title="Quantity"><span>Quantity</span></summary>', rendered)
+        self.assertIn("2", rendered)
+        self.assertNotIn("Readonly", rendered)
+        self.assertNotIn("visible", rendered)
+        self.assertNotIn("Readonly quantity", rendered)
+        self.assertNotIn("group secret", rendered)
+        self.assertIn("legacy", rendered)
+        self.assertIn("legacy value", rendered)
+
+        reservation.question_data_json = {}
+        rendered_without_answers = template.render(
+            Context({"reservation": reservation, "user": user, "personal_schedule": False, "customizations": {}})
+        )
+        self.assertNotIn("usage-question-answers", rendered_without_answers)
+
+    def test_kiosk_individual_reservation_uses_shared_answers_table(self):
+        customer = SimpleNamespace(id=1)
+        owner = SimpleNamespace(id=2)
+        reservation = SimpleNamespace(
+            id=1,
+            title="Reservation",
+            tool=SimpleNamespace(id=1),
+            start=1,
+            end=2,
+            question_data_json={
+                "note": {"type": "textbox", "title": "Note", "user_input": "visible answer"},
+                "readonly": {"type": "textbox", "title": "Readonly", "readonly": True, "user_input": "hidden answer"},
+                "items": {
+                    "type": "group",
+                    "title": "Items",
+                    "questions": [
+                        {"name": "quantity", "title": "Quantity"},
+                        {"name": "hidden_quantity", "title": "Readonly quantity", "readonly": True},
+                    ],
+                    "user_input": {"0": {"quantity": "2", "hidden_quantity": "hidden child"}},
+                },
+            },
+            project=None,
+            creator=owner,
+            user=owner,
+            creation_time="created",
+            self_configuration=False,
+            short_notice=False,
+            configurationoption_set=SimpleNamespace(exists=lambda: False, all=lambda: []),
+            additional_information="",
+            missed=False,
+            cancelled=False,
+            has_not_ended=False,
+        )
+        template = Template('{% include "kiosk/individual_reservation.html" %}')
+        rendered = template.render(Context({"reservation": reservation, "customer": customer, "now": 3}))
+
+        self.assertIn('class="table usage-question-answers"', rendered)
+        self.assertIn("Note", rendered)
+        self.assertIn("visible answer", rendered)
+        self.assertIn("Items", rendered)
+        self.assertIn('<summary title="Quantity"><span>Quantity</span></summary>', rendered)
+        self.assertIn("2", rendered)
+        self.assertNotIn("Readonly", rendered)
+        self.assertNotIn("hidden answer", rendered)
+        self.assertNotIn("hidden child", rendered)
 
     def test_extract_with_initial_data_matches_prefilled_post_form(self):
         questions = [

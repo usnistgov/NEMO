@@ -1,0 +1,31 @@
+{% load custom_tags_and_filters %}
+{% if rows %}
+    <thead>
+        <tr class="active">
+            <th class="dynamic-form-answer-group-heading">#</th>
+            {% for name, question in rows.0.answers.items %}
+                {% if not question.readonly %}
+                    <th class="dynamic-form-answer-group-heading">
+                        <details class="dynamic-form-answer-group-title">
+                            <summary title="{{ question.title|default:name }}">
+                                <span>{{ question.title|default:name }}</span>
+                            </summary>
+                        </details>
+                    </th>
+                {% endif %}
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+            <tr>
+                <th class="dynamic-form-answer-group-heading">{{ forloop.counter }}</th>
+                {% for name, question in rows.0.answers.items %}
+                    {% if not question.readonly %}
+                        <td>{{ row.answers|get_item:name|dynamic_form_format_answer_value|linebreaksbr }}</td>
+                    {% endif %}
+                {% endfor %}
+            </tr>
+        {% endfor %}
+    </tbody>
+{% endif %}

@@ -4,10 +4,10 @@
 	{% for x in usage_events %}
 	{
 		{% if personal_schedule %}
-			"title": "{{ x.tool.name }} ({{ x.user.username }})\n {{ x.project.get_display }}",
+			"title": "{{ x.tool.name }} ({{ x.user.username }})\n {{ x.project.get_display }}{% with calendar_answers=x.pre_run_data_json|calendar_question_answers:x.post_run_data_json %}{% if calendar_answers %}\n{{ calendar_answers|escapejs }}{% endif %}{% endwith %}",
 		    "color": "{{ x.tool.get_calendar_personal_schedule_color }}",
 		{% else %}
-			"title": "{{ x.tool.name }} ({% if x.operator.id != x.user.id %}{{ x.operator|escapejs }} on behalf of {% endif %}{{ x.user.username }})\n {% if customizations|get_item:"project_hide_project_info" != "enabled" or user.is_any_part_of_staff or user == x.user %}{{ x.project.get_display }}{% endif %}",
+			"title": "{{ x.tool.name }} ({% if x.operator.id != x.user.id %}{{ x.operator|escapejs }} on behalf of {% endif %}{{ x.user.username }})\n {% if customizations|get_item:"project_hide_project_info" != "enabled" or user.is_any_part_of_staff or user == x.user %}{{ x.project.get_display }}{% endif %}{% with calendar_answers=x.pre_run_data_json|calendar_question_answers:x.post_run_data_json %}{% if calendar_answers %}\n{{ calendar_answers|escapejs }}{% endif %}{% endwith %}",
             {% if x.project and x.project.get_calendar_color %}
                 "color": "{{ x.project.get_calendar_color }}",
             {% else %}
@@ -47,9 +47,9 @@
 	{% for x in missed_reservations %}
 	{
 		{% if personal_schedule %}
-			"title": "Missed reservation for the {{ x.reservation_item }} \n {{ x.project.get_display }}",
+			"title": "Missed reservation for the {{ x.reservation_item }} \n {{ x.project.get_display }}{% with calendar_answers=x.question_data_json|calendar_question_answers %}{% if calendar_answers %}\n{{ calendar_answers|escapejs }}{% endif %}{% endwith %}",
 		{% else %}
-			"title": "Missed reservation by {{ x.user|escapejs }} \n{% if customizations|get_item:"project_hide_project_info" != "enabled" or user.is_any_part_of_staff or user == x.user %} {{ x.project.get_display }}{% endif %}",
+			"title": "Missed reservation by {{ x.user|escapejs }} \n{% if customizations|get_item:"project_hide_project_info" != "enabled" or user.is_any_part_of_staff or user == x.user %} {{ x.project.get_display }}{% endif %}{% with calendar_answers=x.question_data_json|calendar_question_answers %}{% if calendar_answers %}\n{{ calendar_answers|escapejs }}{% endif %}{% endwith %}",
 		{% endif %}
 		{% if x.creator.id == x.user.id %}
 			"tooltip": "Missed {{ x.reservation_item.name }} reservation for {{ x.user|escapejs }}{% if customizations|get_item:"project_hide_project_info" != "enabled" or user.is_any_part_of_staff or user == x.user %} billed to project {{ x.project.get_display }}{% endif %}",
