@@ -106,6 +106,18 @@ def to_int(value):
 
 
 @register.filter
+def wall_clock_ms(value: datetime.datetime) -> int:
+    """
+    Returns the facility's wall-clock time of a datetime as milliseconds since epoch, as if it was UTC.
+    This is the same as JavaScript's Date.UTC(year, month, day, hours, minutes) for the facility's date & time,
+    so it can be compared with dates/times picked in the browser, regardless of the browser's own timezone.
+    """
+    if timezone.is_aware(value):
+        value = timezone.localtime(value)
+    return int(value.replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)
+
+
+@register.filter
 def to_date(value, arg=None):
     if value in (None, ""):
         return ""

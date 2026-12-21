@@ -392,17 +392,19 @@ def tool_reservation(request, tool_id, user_id, back):
     tool = Tool.visible_to(customer).get(id=tool_id)
     project = Project.objects.get(id=request.POST["project_id"])
 
+    facility_now = timezone.localtime()
     dictionary = {
         "tool": tool,
-        "date": None,
+        "date": facility_now.date(),
+        "facility_now": facility_now,
         "project": project,
         "customer": customer,
         "back": back,
         "calendar_slot_duration": CalendarCustomization.get_slot_resolution_minutes(),
         "tool_reservation_times": list(
             Reservation.objects.filter(
-                cancelled=False, missed=False, shortened=False, tool=tool, start__gte=timezone.now()
-            )
+                cancelled=False, missed=False, shortened=False, tool=tool, end__gte=timezone.now()
+            ).order_by("start")
         ),
     }
 
@@ -694,7 +696,6 @@ def tool_post_comment(request, tool_id, user_id, back):
 
     dictionary = {
         "tool": tool,
-        "date": None,
         "customer": customer,
         "back": back,
     }

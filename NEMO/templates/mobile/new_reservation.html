@@ -32,6 +32,7 @@
             {% endif %}
         {% endif %}
         <h4>When would you like to reserve the {{ item }}?</h4>
+        {% include "mobile/facility_timezone_notice.html" %}
         <div class="form-group">
             <input type="text"
                    id="date"
@@ -68,18 +69,18 @@
         window.addEventListener('load', function () {
             $('input[type=radio][name=project_id]').prop('checked', false);
         });
-		let unavailable_times = [];
+		// Facility wall-clock times, so they can be compared with the pickers' values regardless of the browser's timezone
+		let unavailable_times = [
 		{% for times in item_reservation_times %}
-		unavailable_times.push([{{ times.start|date:"U" }},{{ times.end|date:"U" }}]);
+			[{{ times.start|wall_clock_ms }}, {{ times.end|wall_clock_ms }}],
 		{% endfor %}
+		];
 		let date_picker = $('#date').pickadate({format: "{{ pickadate_date_format }}", formatSubmit: "yyyy-mm-dd", firstDay: 1, hiddenName: true, onSet: refresh_times});
 		let start_time_picker = $('#start').pickatime({interval: {{ calendar_slot_duration }},  format: "{{ pickadate_time_format }}", formatSubmit: "H:i", hiddenName: true, formatLabel: format_labels(true), onSet: function() { end_time_picker.pickatime('picker').render(); }});
 		let end_time_picker = $('#end').pickatime({interval: {{ calendar_slot_duration }}, format: "{{ pickadate_time_format }}", formatSubmit: "H:i", hiddenName: true, formatLabel: format_labels(false)});
-		// set initial date
-		if ('{{ date|default_if_none:'' }}')
-		{
-            date_picker.pickadate('picker').set('select', '{{ date|input_date_format }}', {format: '{{ pickadate_date_format }}'})
-        }
+		set_pickers_now({{ facility_now|wall_clock_ms }}, date_picker.pickadate('picker'), start_time_picker.pickatime('picker'), end_time_picker.pickatime('picker'));
+		// set initial date (defaults to the facility's today)
+		date_picker.pickadate('picker').set('select', '{{ date|input_date_format }}', {format: '{{ pickadate_date_format }}'});
 		function refresh_times()
         {
             start_time_picker.pickatime('picker').render();
@@ -89,11 +90,10 @@
         {
             return function format_label(time)
             {
-                if (date_picker.pickadate('picker').get('select') && unavailable_times.length > 0)
+                let selected_date = date_picker.pickadate('picker').get('select');
+                if (selected_date && unavailable_times.length > 0)
                 {
-                    let date_selected = date_picker.pickadate('picker').get('select').pick; // selected date in milliseconds
-                    let time_selected = time.pick * 60 * 1000; // time in milliseconds
-                    let date_time_selected = (date_selected + time_selected)/1000; // back to seconds to compare with python timestamp
+                    let date_time_selected = picker_wall_clock_ms(selected_date, time.pick);
                     for (let i=0 ; i < unavailable_times.length; i++)
                     {
                         let times = unavailable_times[i];
@@ -102,7 +102,7 @@
                         if (!is_start && date_time_selected === start)
                         {
                             let selected_start = start_time_picker.pickatime('picker').get('select');
-                            let start_time_selected = selected_start ? (date_selected + selected_start.pick * 60 * 1000) / 1000 : null;
+                            let start_time_selected = selected_start ? picker_wall_clock_ms(selected_date, selected_start.pick) : null;
                             if (start_time_selected === null || date_time_selected > start_time_selected)
                             {
 {# djlint:off #}

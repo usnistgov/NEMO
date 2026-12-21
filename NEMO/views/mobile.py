@@ -63,15 +63,17 @@ def new_reservation(request, item_type, item_id, date=None):
     item_type = ReservationItemType(item_type)
     item = get_object_or_404(item_type.get_object_class(), id=item_id)
 
+    facility_now = timezone.localtime()
     dictionary = {
         "item": item,
         "item_type": item_type.value,
-        "date": parse_date(date) if date else None,
+        "date": parse_date(date) if date else facility_now.date(),
+        "facility_now": facility_now,
         "calendar_slot_duration": CalendarCustomization.get_slot_resolution_minutes(),
         "item_reservation_times": list(
-            Reservation.objects.filter(**{item_type.value: item}).filter(
-                cancelled=False, missed=False, shortened=False, start__gte=timezone.now()
-            )
+            Reservation.objects.filter(**{item_type.value: item})
+            .filter(cancelled=False, missed=False, shortened=False, end__gte=timezone.now())
+            .order_by("start")
         ),
     }
 
@@ -163,6 +165,7 @@ def make_reservation(request):
 def view_calendar(request, item_type, item_id, date=None):
     item_type = ReservationItemType(item_type)
     item = get_object_or_404(item_type.get_object_class(), id=item_id)
+    facility_now = timezone.localtime()
     if date:
         try:
             # Try to extract date using the hardcoded format
@@ -171,7 +174,7 @@ def view_calendar(request, item_type, item_id, date=None):
             render(request, "mobile/error.html", {"message": "Invalid date requested for tool calendar"})
             return HttpResponseBadRequest()
     else:
-        date = datetime.now()
+        date = facility_now
 
     start = beginning_of_the_day(date, in_local_timezone=True)
     end = end_of_the_day(date, in_local_timezone=True)
@@ -205,6 +208,7 @@ def view_calendar(request, item_type, item_id, date=None):
     dictionary = {
         "item": item,
         "item_type": item_type.value,
+        "facility_now": facility_now,
         "previous_day": start - timedelta(days=1),
         "current_day": start,
         "current_day_string": date.strftime("%Y-%m-%d"),

@@ -1,0 +1,15 @@
+{% load tz %}
+{% get_current_timezone as facility_timezone %}
+<div id="timezone_notice"
+     class="alert alert-warning text-center"
+     style="margin-bottom:15px;
+            display: none">
+    <span class="glyphicon glyphicon-time"></span> All times are in facility time: <strong>{{ facility_timezone }}</strong> (currently {{ facility_now|time }})
+</div>
+<script>
+    {# Highlight the notice when the browser's current offset is different from the facility's #}
+    if (new Date().getTimezoneOffset() !== {{ facility_now|date:"Z" }} / -60)
+    {
+        $('#timezone_notice').toggle();
+    }
+</script>
