@@ -13,3 +13,40 @@
 	flex: 1 0 auto;
 	overflow: auto;
 }
+
+/* Logged-in user (left), footer (center) and countdown (right) on one line, always visible at the bottom */
+#kiosk-footer
+{
+	display: flex;
+	align-items: center;
+	position: sticky;
+	bottom: 0;
+	/* above bootstrap's input groups (z-index 2-3) but below modals (1040+), pickers and virtual keyboards */
+	z-index: 10;
+	margin-top: 20px;
+	border-top: 1px solid #eee;
+	background-color: #fff;
+}
+
+#kiosk-footer .logged_in_user, #kiosk-footer .countdown
+{
+	flex: 1 1 0;
+	padding: 0 5px;
+	font-size: x-large;
+}
+
+#kiosk-footer .countdown
+{
+	text-align: right;
+}
+
+#kiosk-footer .page-footer
+{
+	margin-top: 0;
+	border-top: none;
+}
+
+#kiosk-footer .page-footer .container
+{
+	width: auto;
+}
