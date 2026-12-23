@@ -1,12 +1,12 @@
 import importlib.metadata
 from logging import getLogger
-from typing import List, Optional, Tuple, Union
+from typing import Callable, Sequence
 
 from django.apps import AppConfig, apps
 from django.conf import settings
 from django.core.checks import Error, register
 from django.core.exceptions import FieldDoesNotExist, ImproperlyConfigured
-from django.db.models import Field
+from django.db.models import Field, ForeignObjectRel
 from django.http import HttpResponse
 from django.shortcuts import render
 from packaging.requirements import Requirement
@@ -67,7 +67,7 @@ def render_combine_responses(request, original_response: HttpResponse, template_
     return original_response
 
 
-def check_extra_dependencies(app_name, extra_names: List[str]):
+def check_extra_dependencies(app_name, extra_names: list[str]):
     """
     Checks if the extra dependencies for a given app are satisfied. If not, it either
     raises an error or logs a warning depending on the application settings.
@@ -91,9 +91,7 @@ def check_extra_dependencies(app_name, extra_names: List[str]):
 
 
 # Checks that at least one requirement in the list is satisfied and returns the first one
-def is_any_requirement_satisfied(
-    requirements: List[Union[Requirement, str]], prereleases=False
-) -> Optional[Requirement]:
+def is_any_requirement_satisfied(requirements: list[Requirement], prereleases=False) -> Requirement | None:
     for requirement in requirements:
         try:
             if isinstance(requirement, str):
@@ -115,8 +113,8 @@ def check_version_satisfies(installed_version, requirement, prereleases=False) -
     return True
 
 
-def get_extra_requires(app_name, extra_names: List[str]) -> List[Requirement]:
-    requirements: List[Requirement] = []
+def get_extra_requires(app_name, extra_names: list[str]) -> list[Requirement]:
+    requirements: list[Requirement] = []
     distribution = importlib.metadata.distribution(app_name)
     requires = distribution.requires or []
     for req in requires:
@@ -128,7 +126,7 @@ def get_extra_requires(app_name, extra_names: List[str]) -> List[Requirement]:
 
 
 # Use this function in apps config ready function to add new types of notifications
-def add_dynamic_notification_types(notification_types: List[Tuple[str, str]]):
+def add_dynamic_notification_types(notification_types: list[tuple[str, str]]):
     from NEMO.models import Notification, LandingPageChoice
 
     add_dynamic_choices_to_choice_field(Notification._meta.get_field("notification_type"), notification_types)
@@ -136,13 +134,15 @@ def add_dynamic_notification_types(notification_types: List[Tuple[str, str]]):
 
 
 # Use this function in apps config ready function to add new types of email categories
-def add_dynamic_email_categories(email_categories: List[Tuple[int, str]]):
+def add_dynamic_email_categories(email_categories: list[tuple[int, str]]):
     from NEMO.models import EmailLog
 
     add_dynamic_choices_to_choice_field(EmailLog._meta.get_field("category"), email_categories)
 
 
-def add_dynamic_choices_to_choice_field(field: Field, new_choices: List[Tuple[Union[str, int], str]]):
+def add_dynamic_choices_to_choice_field(
+    field: Field | ForeignObjectRel, new_choices: list[tuple[str, str]] | list[tuple[int, str]]
+):
     try:
         original_choices = list(field.choices)
 
@@ -168,28 +168,57 @@ def add_extra_policy_class(policy_class_name: str):
     policy.policy_class._policies = policy.get_policy_classes()
 
 
-def add_inline_to_admin_class(model_class, inline_class):
+def extend_admin_class(
+    model_class,
+    mixins: Sequence[type] = (),
+    attrs: dict | Callable[[type], dict] | None = None,
+) -> type | None:
+    """
+    Re-registers the admin of model_class with a subclass of its currently registered admin class.
+    This keeps customizations made by NEMO or other plugins, and lets several plugins extend the same admin.
+
+    :param model_class: the model class to replace the admin for
+    :param mixins: added first in the class hierarchy, so their methods take precedence over the current admin's.
+    Mixins the current admin class already has are skipped.
+    :param attrs: class attributes to set. Can be a callable taking the current admin class and returning the
+    attributes, to build on top of the current values (actions, inlines, list_display etc.)
+    :return: the admin class registered for model_class after the call, or None if the admin isn't installed or
+    the model is not registered
+
+    Note: like NEMO's add_inline_to_admin_class, this creates a new ModelAdmin instance, so changes made directly
+    on the previous instance are lost.
+    """
     from django.apps import apps
 
     if not apps.is_installed("django.contrib.admin"):
-        return
+        return None
 
     from django.contrib import admin
 
-    if model_class not in admin.site._registry:
-        return
+    model_admin = admin.site._registry.get(model_class)
+    if not model_admin:
+        utils_logger.warning(
+            f"Could not extend the admin of {model_class._meta.label}: the model is not registered in the admin"
+        )
+        return None
 
-    OriginalModelAdminClass = admin.site._registry[model_class].__class__
+    original_admin_class = model_admin.__class__
+    new_attrs = (attrs(original_admin_class) if callable(attrs) else attrs) or {}
+    new_mixins = tuple(mixin for mixin in mixins if not issubclass(original_admin_class, mixin))
+    missing = object()
+    if not new_mixins and all(getattr(original_admin_class, k, missing) == v for k, v in new_attrs.items()):
+        # nothing to change
+        return original_admin_class
 
-    if inline_class in list(OriginalModelAdminClass.inlines):
-        return
-
-    NewModelAdminClassWithInline = type(
-        f"{model_class.__name__}AdminWithInline",
-        (OriginalModelAdminClass,),
-        {"inlines": [inline_class] + list(OriginalModelAdminClass.inlines)},
-    )
-
-    # re-register
+    new_admin_class = type(original_admin_class.__name__, (*new_mixins, original_admin_class), new_attrs)
     admin.site.unregister(model_class)
-    admin.site.register(model_class, NewModelAdminClassWithInline)
+    admin.site.register(model_class, new_admin_class)
+    return new_admin_class
+
+
+def add_inline_to_admin_class(model_class, inline_class):
+    def add_inline(admin_class) -> dict:
+        inlines = list(admin_class.inlines)
+        return {"inlines": inlines if inline_class in inlines else [inline_class, *inlines]}
+
+    extend_admin_class(model_class, attrs=add_inline)
