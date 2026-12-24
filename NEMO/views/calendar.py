@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.timezone import make_aware
 from django.views.decorators.http import require_GET, require_POST
 
+from NEMO.billing_service import billing_service
 from NEMO.constants import ADDITIONAL_INFORMATION_MAXIMUM_LENGTH
 from NEMO.decorators import disable_session_expiry_refresh, postpone, staff_member_or_tool_staff_required, synchronized
 from NEMO.exceptions import ProjectChargeException, RequiredUnansweredQuestionsException
@@ -102,6 +103,9 @@ def calendar(request, item_type=None, item_id=None):
     calendar_all_tools = CalendarCustomization.get("calendar_all_tools")
     calendar_all_areas = CalendarCustomization.get("calendar_all_areas")
     calendar_all_areastools = CalendarCustomization.get("calendar_all_areastools")
+    calendar_my_projects = CalendarCustomization.get_bool("calendar_my_projects") and bool(
+        billing_service.get_managed_projects(user)
+    )
     calendar_slot_duration = CalendarCustomization.get_slot_duration()
     calendar_slot_label_interval = CalendarCustomization.get_slot_label_interval()
 
@@ -139,6 +143,7 @@ def calendar(request, item_type=None, item_id=None):
         "calendar_all_tools": calendar_all_tools,
         "calendar_all_areas": calendar_all_areas,
         "calendar_all_areastools": calendar_all_areastools,
+        "calendar_my_projects": calendar_my_projects,
         "calendar_slot_duration": calendar_slot_duration,
         "calendar_slot_label_interval": calendar_slot_label_interval,
         "calendar_user_tool_lists": UserCalendarToolList.objects.filter(user=user),
@@ -239,6 +244,7 @@ def reservation_event_feed(request, start, end):
     all_tools = request.GET.get("all_tools")
     all_areas = request.GET.get("all_areas")
     all_areastools = request.GET.get("all_areastools")
+    my_projects = request.GET.get("my_projects")
     display_name = request.GET.get("display_name") == "true"
 
     # Filter events that only have to do with the relevant tool/area.
@@ -270,6 +276,10 @@ def reservation_event_feed(request, start, end):
     if personal_schedule:
         events = events.filter(user=request.user)
 
+    # Filter events that only have to do with projects managed by the current user.
+    if my_projects:
+        events = events.filter(project__in=billing_service.get_managed_projects(request.user))
+
     dictionary = {
         "events": events,
         "outages": outages,
@@ -277,6 +287,7 @@ def reservation_event_feed(request, start, end):
         "all_tools": all_tools,
         "all_areas": all_areas,
         "all_areastools": all_areastools,
+        "my_projects": my_projects,
         "display_name": display_name,
         "display_configuration": CalendarCustomization.get_bool("calendar_configuration_in_reservations"),
     }
@@ -295,8 +306,15 @@ def usage_event_feed(request, start, end):
     all_areas = request.GET.get("all_areas")
     all_tools = request.GET.get("all_tools")
     all_areastools = request.GET.get("all_areastools")
+    my_projects = request.GET.get("my_projects")
 
-    if personal_schedule:
+    if my_projects:
+        # This has to be checked first, since the template always displays project information for "my projects"
+        managed_projects = billing_service.get_managed_projects(request.user)
+        usage_events = UsageEvent.objects.filter(project__in=managed_projects)
+        area_access_events = AreaAccessRecord.objects.filter(project__in=managed_projects)
+        missed_reservations = Reservation.objects.filter(missed=True, project__in=managed_projects)
+    elif personal_schedule:
         # Filter events that only have to do with the current user.
         # Display missed reservations, tool and area usage when 'personal schedule' is selected
         usage_events = UsageEvent.objects.filter(user=request.user)
@@ -339,6 +357,7 @@ def usage_event_feed(request, start, end):
         "all_tools": all_tools,
         "all_areas": all_areas,
         "all_areastools": all_areastools,
+        "my_projects": my_projects,
     }
     return render(request, "calendar/usage_event_feed.html", dictionary)
 

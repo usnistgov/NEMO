@@ -478,6 +478,7 @@ class CalendarCustomization(CustomizationBase):
         "calendar_all_tools": "",
         "calendar_all_areas": "",
         "calendar_all_areastools": "",
+        "calendar_my_projects": "",
         "calendar_outage_recurrence_limit": "90",
         "calendar_qualified_tools": "",
         "calendar_tool_category_filter": "",

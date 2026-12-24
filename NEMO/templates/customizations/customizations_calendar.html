@@ -223,6 +223,14 @@
                     </label>
                     <label style="padding-right: 20px;">
                         <input type="checkbox"
+                               id="calendar_my_projects"
+                               name="calendar_my_projects"
+                               {% if calendar_my_projects %}checked{% endif %}
+                               value="enabled">
+                        Enable my projects options (for project/account managers)
+                    </label>
+                    <label style="padding-right: 20px;">
+                        <input type="checkbox"
                                id="calendar_qualified_tools"
                                name="calendar_qualified_tools"
                                {% if calendar_qualified_tools %}checked{% endif %}
