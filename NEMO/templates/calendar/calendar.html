@@ -160,6 +160,15 @@
                            onclick="on_extra_link_click(this)">All areas and tools</a>
                     </li>
                 {% endif %}
+                {% if calendar_my_projects %}
+                    <li>
+                        <a href="javascript:void(0)"
+                           id="extra-links-my-projects"
+                           class="my_projects"
+                           data-item-id="my_projects"
+                           onclick="on_extra_link_click(this)">My projects</a>
+                    </li>
+                {% endif %}
                 {% include 'calendar/user_tool_lists.html' with user_tool_lists=calendar_user_tool_lists %}
             </ul>
             <button style="width: 100%"
@@ -225,6 +234,10 @@ function update_event_sources()
 		else if(item === 'all_areastools')
 		{
             add_item_to_event_feed_list(item_event_source_list, url, event_type, { all_areastools: true });
+		}
+		else if(item === 'my_projects')
+		{
+            add_item_to_event_feed_list(item_event_source_list, url, event_type, { my_projects: true });
 		}
         else
         {
@@ -396,8 +409,9 @@ function create(start, end, jsEvent, view)
 	let all_tools = item.hasClass('all_tools');
 	let all_areas = item.hasClass('all_areas');
 	let all_areastools = item.hasClass('all_areastools');
+	let my_projects = item.hasClass('my_projects');
 	let user_list = item.parent().hasClass('user-tool-list');
-	if(!item_selected || !reservation_view || personal_schedule || all_tools || all_areas || all_areastools || user_list)
+	if(!item_selected || !reservation_view || personal_schedule || all_tools || all_areas || all_areastools || my_projects || user_list)
 	{
 		$("#calendar").fullCalendar("unselect");
 		return;
@@ -839,6 +853,7 @@ function change_calendar_event_type(calling_element)
     let extra_links_all_tools = $("#extra-links-all-tools");
     let extra_links_all_areas = $("#extra-links-all-areas");
     let extra_links_all_areastools = $("#extra-links-all-areastools");
+    let extra_links_my_projects = $("#extra-links-my-projects");
 	let user_search = $("#user_search").hide();
 	let chosen_user_button = $("#chosen_user_button").show();
 	let proxy_reservation_button = $(".fc-proxyReservation-button")[0];
@@ -851,6 +866,7 @@ function change_calendar_event_type(calling_element)
         extra_links_all_tools.show();
         extra_links_all_areas.show();
         extra_links_all_areastools.show();
+        extra_links_my_projects.show();
 		expand_collapse.show();
 		item_search.show();
         item_tree_tools.show();
@@ -867,6 +883,7 @@ function change_calendar_event_type(calling_element)
         extra_links_all_tools.show();
         extra_links_all_areas.hide();
         extra_links_all_areastools.hide();
+        extra_links_my_projects.hide();
         expand_collapse.show();
         item_search.show();
         item_tree_tools.show();
@@ -883,6 +900,7 @@ function change_calendar_event_type(calling_element)
         extra_links_all_tools.show();
         extra_links_all_areas.show();
         extra_links_all_areastools.show();
+        extra_links_my_projects.show();
 		expand_collapse.show();
 		item_search.show();
         item_tree_tools.show();
@@ -899,6 +917,7 @@ function change_calendar_event_type(calling_element)
         extra_links_all_tools.hide();
         extra_links_all_areas.hide();
         extra_links_all_areastools.hide();
+        extra_links_my_projects.hide();
 		expand_collapse.hide();
 		item_search.hide();
         item_tree_tools.hide();
@@ -920,7 +939,7 @@ function get_specific_user_activity(jquery_event, search_selection, dataset_name
 function clear_specific_user()
 {
 	$("#chosen_user_button").hide();
-	$("#user_search").typeahead('val', '').show().focus();
+	$("#user_search").typeahead('val', '').show().trigger('focus');
 	update_event_sources();
 }
 
@@ -1156,7 +1175,7 @@ function on_load()
     set_item_checkbox_callback(on_item_checkbox_click);
 	enable_item_tree_toggling();
 	$('#item_search').autocomplete('items', on_item_search_selection, {% json_search_base_with_extra_fields tools|add:areas %}, {% if tools and areas %}false{% else %}true{% endif %});
-	$("#item_search").focus();
+	$("#item_search").trigger('focus');
 	load_sidebar_state();
     update_clear_selection_btn_display();
     {% if user.is_staff or customizations|get_item:"calendar_qualified_tools" == "enabled" %}
