@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from NEMO.billing_service import billing_service
 from NEMO.decorators import accounting_or_user_office_or_manager_required
 from NEMO.forms import AdjustmentRequestForm
 from NEMO.mixins import BillableItemMixin
@@ -166,6 +167,29 @@ def authorized_charge(type_id, object_id, user, original_item):
     return None
 
 
+def selectable_projects(user: User, customer: User, charge: BillableItemMixin | None, is_reviewer: bool) -> QuerySet:
+    """Returns the projects the given user can select as the new project for this charge"""
+    projects = customer.projects.order_by("-active", "name")
+    if not charge or user == customer or is_reviewer:
+        return projects
+    if charge.get_operator() == user and user.is_staff_on_tool(getattr(charge, "tool", None)):
+        # staff requesting an adjustment for work they did on behalf of the customer
+        return projects
+    # project/account managers can only move charges between projects they manage
+    managed_projects = billing_service.get_managed_projects(user)
+    return projects.filter(id__in=[project.id for project in managed_projects])
+
+
+def adjustment_request_exists(charge: BillableItemMixin, exclude_id=None) -> bool:
+    return (
+        AdjustmentRequest.objects.filter(
+            deleted=False, item_type=ContentType.objects.get_for_model(charge), item_id=charge.id
+        )
+        .exclude(id=exclude_id)
+        .exists()
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def create_adjustment_request(request, request_id=None, item_type_id=None, item_id=None):
@@ -179,6 +203,7 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
         return HttpResponseBadRequest("You are not allowed to edit this request.")
 
     original_item = adjustment_request.item if edit else None
+    original_new_project_id = adjustment_request.new_project_id
 
     if item_type_id:
         item = authorized_charge(item_type_id, item_id, user, original_item)
@@ -224,7 +249,9 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
         customer = charge.get_customer()
     elif adjustment_request and adjustment_request.creator_id:
         customer = adjustment_request.creator
-    dictionary = {"item": charge, "form": form, "customer_projects": customer.projects.order_by("-active", "name")}
+    is_reviewer = edit and user in adjustment_request.reviewers()
+    customer_projects = selectable_projects(user, customer, charge, is_reviewer)
+    dictionary = {"item": charge, "form": form, "customer_projects": customer_projects}
     if get_django_view_name_from_url(request.META.get("HTTP_REFERER", "")) == "create_adjustment_request":
         dictionary["select_not_required"] = True
     if not edit:
@@ -238,10 +265,21 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
                 errors.append("You are not allowed to edit deleted requests.")
             if adjustment_request.status != RequestStatus.PENDING:
                 errors.append("Only pending requests can be modified.")
+        if charge and charge != original_item and adjustment_request_exists(charge, adjustment_request.id):
+            errors.append("An adjustment request already exists for this charge.")
 
         # add errors to the form for better display
         for error in errors:
             form.add_error(None, error)
+
+        # the form already removed the new project if it's the same as the charge's project
+        new_project = form.cleaned_data.get("new_project") if form.is_valid() else None
+        if (
+            new_project
+            and new_project.id != original_new_project_id
+            and not customer_projects.filter(id=new_project.id).exists()
+        ):
+            form.add_error("new_project", "You are not allowed to select this project.")
 
         if form.is_valid():
             adjust_charge = False

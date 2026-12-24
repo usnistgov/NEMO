@@ -81,11 +81,12 @@ def date_parameters_dictionary(request, default_function: Callable = get_month_t
         start_date, end_date = default_function()
     kind = request.GET.get("type")
     identifier = request.GET.get("id")
-    existing_adjustments = defaultdict(list)
+    # Include requests from all users, since a charge can be adjusted by its customer or by a project/account manager
+    existing_adjustments = defaultdict(set)
     for values in (
-        AdjustmentRequest.objects.filter(deleted=False, creator=request.user).values("item_type", "item_id").distinct()
+        AdjustmentRequest.objects.filter(deleted=False, item_id__isnull=False).values("item_type", "item_id").distinct()
     ):
-        existing_adjustments[values["item_type"]].append(values["item_id"])
+        existing_adjustments[values["item_type"]].add(values["item_id"])
     title = ""
     if reverse("staff_usage") in request.get_full_path():
         title += "staff "

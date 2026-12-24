@@ -9,10 +9,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from NEMO.models import (
+    Account,
     AdjustmentRequest,
     Consumable,
     ConsumableWithdraw,
     Notification,
+    Project,
     RequestMessage,
     RequestStatus,
     Tool,
@@ -21,7 +23,7 @@ from NEMO.models import (
     User,
 )
 from NEMO.tests.test_utilities import NEMOTestCaseMixin, create_user_and_project
-from NEMO.utilities import RecurrenceFrequency, beginning_of_next_day, beginning_of_the_day
+from NEMO.utilities import RecurrenceFrequency, beginning_of_next_day, beginning_of_the_day, date_input_format
 from NEMO.views.adjustment_requests import authorized_charge
 from NEMO.views.customization import AdjustmentRequestsCustomization
 
@@ -84,6 +86,136 @@ class AdjustmentRequestTestCase(NEMOTestCaseMixin, TestCase):
         own_request.refresh_from_db()
         self.assertIsNone(own_request.item)
         self.assertEqual(AdjustmentRequest.objects.count(), 2)
+
+    def create_managed_charge(self):
+        AdjustmentRequestsCustomization.set("adjustment_requests_tool_usage_enabled", "enabled")
+        customer, project = create_user_and_project()
+        charge = UsageEvent.objects.create(
+            user=customer,
+            operator=customer,
+            project=project,
+            tool=Tool.objects.create(name="managed tool"),
+            start=timezone.now() - relativedelta(hours=1),
+            end=timezone.now(),
+        )
+        pi = User.objects.create(username="pi", first_name="Project", last_name="Manager")
+        pi.managed_projects.add(project)
+        account_manager = User.objects.create(username="account_manager", first_name="Account", last_name="Manager")
+        account_manager.managed_accounts.add(project.account)
+        return customer, project, charge, pi, account_manager
+
+    @staticmethod
+    def charge_data(charge, **kwargs):
+        content_type = ContentType.objects.get_for_model(charge)
+        return {"item_type": content_type.id, "item_id": charge.id, "description": "on behalf", **kwargs}
+
+    def test_managers_can_request_adjustment_for_managed_charges(self):
+        customer, project, charge, pi, account_manager = self.create_managed_charge()
+        unrelated = User.objects.create(username="unrelated", first_name="Unrelated", last_name="Manager")
+        other_account = Account.objects.create(name="unrelated account")
+        unrelated.managed_projects.add(Project.objects.create(name="unrelated project", account=other_account))
+        unrelated.managed_accounts.add(other_account)
+        data = self.charge_data(charge)
+        url = reverse("create_adjustment_request", args=[data["item_type"], charge.id])
+        for manager in (pi, account_manager):
+            self.login_as(manager)
+            self.assertEqual(self.client.get(url).status_code, 200)
+            response = self.client.post(reverse("create_adjustment_request"), data)
+            self.assertRedirects(response, reverse("user_requests", args=["adjustment"]), fetch_redirect_response=False)
+            adjustment_request = AdjustmentRequest.objects.get(creator=manager)
+            self.assertEqual(adjustment_request.item, charge)
+            adjustment_request.delete()
+        self.login_as(unrelated)
+        self.assertEqual(self.client.get(url).status_code, 400)
+        self.assertEqual(self.client.post(reverse("create_adjustment_request"), data).status_code, 400)
+        self.assertFalse(AdjustmentRequest.objects.exists())
+
+    def test_only_one_request_per_charge(self):
+        customer, project, charge, pi, account_manager = self.create_managed_charge()
+        data = self.charge_data(charge)
+        existing = AdjustmentRequest.objects.create(creator=customer, description="mine", item=charge)
+        for user in (customer, pi, account_manager):
+            self.login_as(user)
+            response = self.client.post(reverse("create_adjustment_request"), data)
+            self.assertContains(response, "An adjustment request already exists for this charge.")
+        # switching another request to that charge is not allowed either
+        general = AdjustmentRequest.objects.create(creator=pi, description="general")
+        self.login_as(pi)
+        response = self.client.post(reverse("edit_adjustment_request", args=[general.id]), data)
+        self.assertContains(response, "An adjustment request already exists for this charge.")
+        self.assertEqual(AdjustmentRequest.objects.count(), 2)
+        # the existing request can still be edited
+        self.login_as(customer)
+        response = self.client.post(reverse("edit_adjustment_request", args=[existing.id]), data)
+        self.assertEqual(response.status_code, 302)
+        # once deleted, a new request can be made
+        AdjustmentRequest.objects.filter(id=existing.id).update(deleted=True)
+        self.login_as(pi)
+        self.assertEqual(self.client.post(reverse("create_adjustment_request"), data).status_code, 302)
+
+    def test_usage_button_disabled_for_everyone(self):
+        customer, project, charge, pi, account_manager = self.create_managed_charge()
+        message = "An adjustment request already exists for this charge"
+        today = timezone.localdate()
+        params = {
+            "start": (today - relativedelta(days=2)).strftime(date_input_format),
+            "end": (today + relativedelta(days=1)).strftime(date_input_format),
+            "show_only_my_usage": "disabled",
+        }
+        for exists in (False, True):
+            if exists:
+                AdjustmentRequest.objects.create(creator=pi, description="on behalf", item=charge)
+            for user in (customer, pi, account_manager):
+                self.login_as(user)
+                response = self.client.get(reverse("user_usage"), params)
+                self.assertContains(response, "Request an adjustment")
+                (self.assertContains if exists else self.assertNotContains)(response, message)
+
+    def test_new_project_choices(self):
+        customer, project, charge, pi, account_manager = self.create_managed_charge()
+        same_account = Project.objects.create(name="same account", account=project.account)
+        private = Project.objects.create(name="private", account=Account.objects.create(name="private account"))
+        not_customer = Project.objects.create(name="not customer", account=project.account)
+        customer.projects.add(same_account, private)
+        pi.managed_projects.add(not_customer)
+        url = reverse("create_adjustment_request", args=[self.charge_data(charge)["item_type"], charge.id])
+        expected = {
+            customer: {project, same_account, private},
+            pi: {project},
+            account_manager: {project, same_account},
+        }
+        for user, projects in expected.items():
+            self.login_as(user)
+            self.assertEqual(set(self.client.get(url).context["customer_projects"]), projects)
+            for new_project in (same_account, private, not_customer):
+                data = self.charge_data(charge, new_project=new_project.id)
+                response = self.client.post(reverse("create_adjustment_request"), data)
+                if new_project in projects:
+                    self.assertEqual(response.status_code, 302)
+                    adjustment_request = AdjustmentRequest.objects.get()
+                    self.assertEqual(adjustment_request.new_project, new_project)
+                    adjustment_request.delete()
+                else:
+                    self.assertContains(response, "You are not allowed to select this project.")
+                    self.assertFalse(AdjustmentRequest.objects.exists())
+
+    def test_reviewer_can_select_any_customer_project(self):
+        customer, project, charge, pi, account_manager = self.create_managed_charge()
+        private = Project.objects.create(name="private", account=Account.objects.create(name="private account"))
+        customer.projects.add(private)
+        reviewer = User.objects.create(
+            username="reviewer", first_name="Facility", last_name="Manager", is_facility_manager=True
+        )
+        adjustment_request = AdjustmentRequest.objects.create(creator=pi, description="on behalf", item=charge)
+        data = self.charge_data(charge, new_project=private.id)
+        self.login_as(reviewer)
+        url = reverse("edit_adjustment_request", args=[adjustment_request.id])
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        adjustment_request.refresh_from_db()
+        self.assertEqual(adjustment_request.new_project, private)
+        # the manager can still edit the request without having to change the reviewer's choice
+        self.login_as(pi)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
 
     def test_enable_adjustment_requests(self):
         AdjustmentRequestsCustomization.set("adjustment_requests_enabled", "")
