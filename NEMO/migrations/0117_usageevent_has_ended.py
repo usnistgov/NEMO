@@ -4,8 +4,9 @@ from django.db import migrations, models
 
 
 def set_usage_event_has_ended(apps, schema_editor):
+    alias = schema_editor.connection.alias
     UsageEvent = apps.get_model("NEMO", "UsageEvent")
-    for index, usage_event in enumerate(UsageEvent.objects.order_by("id"), start=1):
+    for index, usage_event in enumerate(UsageEvent.objects.using(alias).order_by("id"), start=1):
         usage_event.has_ended = 0 if usage_event.end is None else index
         usage_event.save(update_fields=["has_ended"])
 

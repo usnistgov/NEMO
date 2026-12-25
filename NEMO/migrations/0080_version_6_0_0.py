@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
     ]
 
     def new_version_news(apps, schema_editor):
-        create_news_for_version(apps, "6.0.0", "")
+        create_news_for_version(apps, "6.0.0", "", using=schema_editor.connection.alias)
 
     operations = [
         migrations.RunPython(new_version_news),

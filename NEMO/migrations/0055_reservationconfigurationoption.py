@@ -13,17 +13,22 @@ class Migration(migrations.Migration):
     ]
 
     def migrate_configuration_option_forward(apps, schema_editor):
+        alias = schema_editor.connection.alias
         ConfigurationHistory = apps.get_model("NEMO", "ConfigurationHistory")
         ConfigurationOption = apps.get_model("NEMO", "ConfigurationOption")
         Reservation = apps.get_model("NEMO", "Reservation")
-        for reservation in Reservation.objects.exclude(additional_information="").exclude(
-            additional_information__isnull=True
+        for reservation in (
+            Reservation.objects.using(alias)
+            .exclude(additional_information="")
+            .exclude(additional_information__isnull=True)
         ):
             configs = extract_patterns_in_additional_information(reservation.additional_information)
             for config in configs:
                 name, value = config[0].strip(), config[1].strip()
-                ConfigurationOption.objects.create(name=name, reservation=reservation, current_setting=value)
-        for config_history in ConfigurationHistory.objects.all():
+                ConfigurationOption.objects.using(alias).create(
+                    name=name, reservation=reservation, current_setting=value
+                )
+        for config_history in ConfigurationHistory.objects.using(alias).all():
             conf = config_history.configuration
             config_history.item_name = (
                 f"{conf.configurable_item_name} #{config_history.slot + 1}"

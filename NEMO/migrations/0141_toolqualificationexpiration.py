@@ -10,15 +10,20 @@ import NEMO.fields
 
 
 def migrate_tool_qualification_expiration_forward(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Tool = apps.get_model("NEMO", "Tool")
     Customization = apps.get_model("NEMO", "Customization")
-    tool_qualification_reminder_days = Customization.objects.filter(name="tool_qualification_reminder_days").first()
-    tool_qualification_expiration_days = Customization.objects.filter(name="tool_qualification_expiration_days").first()
-    tool_qualification_expiration_never_used_days = Customization.objects.filter(
-        name="tool_qualification_expiration_never_used_days"
-    ).first()
-    tool_qualification_notification = Customization.objects.filter(name="tool_qualification_cc").first()
-    for tool in Tool.objects.filter(_qualifications_never_expire=False, parent_tool__isnull=True):
+    tool_qualification_reminder_days = (
+        Customization.objects.using(alias).filter(name="tool_qualification_reminder_days").first()
+    )
+    tool_qualification_expiration_days = (
+        Customization.objects.using(alias).filter(name="tool_qualification_expiration_days").first()
+    )
+    tool_qualification_expiration_never_used_days = (
+        Customization.objects.using(alias).filter(name="tool_qualification_expiration_never_used_days").first()
+    )
+    tool_qualification_notification = Customization.objects.using(alias).filter(name="tool_qualification_cc").first()
+    for tool in Tool.objects.using(alias).filter(_qualifications_never_expire=False, parent_tool__isnull=True):
         if tool_qualification_expiration_days or tool_qualification_expiration_never_used_days:
             if tool_qualification_reminder_days and tool_qualification_reminder_days.value:
                 tool._qualification_reminder_days = tool_qualification_reminder_days.value

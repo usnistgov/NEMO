@@ -11,6 +11,6 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(
-            migrations_utils.news_for_version_forward("8.2.0"), migrations_utils.news_for_version_reverse("8.2.0")
+            migrations_utils.news_for_version_forward("8.3.0"), migrations_utils.news_for_version_reverse("8.3.0")
         ),
     ]

@@ -27,30 +27,36 @@ from NEMO.migrations_utils import news_for_version_forward, news_for_version_rev
 
 
 def add_modbus_tcp_interlock_category(apps, schema_editor):
+    alias = schema_editor.connection.alias
     InterlockCardCategory = apps.get_model("NEMO", "InterlockCardCategory")
-    InterlockCardCategory.objects.create(name="ModbusTcp", key="modbus_tcp")
+    InterlockCardCategory.objects.using(alias).create(name="ModbusTcp", key="modbus_tcp")
 
 
 def migrate_qualifications(apps, schema_editor):
+    alias = schema_editor.connection.alias
     User = apps.get_model(settings.AUTH_USER_MODEL)
     Qualification = apps.get_model("NEMO", "Qualification")
-    for user in User.objects.all():
+    for user in User.objects.using(alias).all():
         for tool in user.qualifications.all():
-            Qualification.objects.create(tool=tool, user=user)
+            Qualification.objects.using(alias).create(tool=tool, user=user)
 
 
 def migrate_notification_types(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Notification = apps.get_model("NEMO", "Notification")
-    for notification in Notification.objects.all():
+    for notification in Notification.objects.using(alias).all():
         notification.notification_type = notification.content_type.model
         notification.save(update_fields=["notification_type"])
 
 
 def migrate_request_messages(apps, schema_editor):
+    alias = schema_editor.connection.alias
     RequestMessage = apps.get_model("NEMO", "RequestMessage")
-    for request_message in RequestMessage.objects.all():
-        request_type = apps.get_model("contenttypes", "ContentType").objects.get_for_model(
-            request_message.buddy_request
+    for request_message in RequestMessage.objects.using(alias).all():
+        request_type = (
+            apps.get_model("contenttypes", "ContentType")
+            .objects.db_manager(alias)
+            .get_for_model(request_message.buddy_request)
         )
         request_message.content_type = request_type
         request_message.object_id = request_message.buddy_request.id
@@ -58,28 +64,30 @@ def migrate_request_messages(apps, schema_editor):
 
 
 def set_remote_work_flag(apps, schema_editor):
+    alias = schema_editor.connection.alias
     UsageEvent = apps.get_model("NEMO", "UsageEvent")
     # go through all previous tool usage and set them to be remote work if operator is different from user
-    for tool_usage in UsageEvent.objects.exclude(user=F("operator")):
+    for tool_usage in UsageEvent.objects.using(alias).exclude(user=F("operator")):
         if tool_usage.user != tool_usage.operator:
             tool_usage.remote_work = True
             tool_usage.save(update_fields=["remote_work"])
 
 
 def migrate_adjustment_request_reviewers_forward(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Tool = apps.get_model("NEMO", "Tool")
     Area = apps.get_model("NEMO", "Area")
     User = apps.get_model(settings.AUTH_USER_MODEL)
     UserPreferences = apps.get_model("NEMO", "UserPreferences")
     tool_adjustments: Dict[int, Set] = defaultdict(set)
     area_adjustments: Dict[int, Set] = defaultdict(set)
-    managers_all_tool_adjustments = User.objects.filter(
+    managers_all_tool_adjustments = User.objects.using(alias).filter(
         is_active=True, is_facility_manager=True, preferences__tool_adjustment_notifications__isnull=True
     )
-    managers_all_area_adjustments = User.objects.filter(
+    managers_all_area_adjustments = User.objects.using(alias).filter(
         is_active=True, is_facility_manager=True, preferences__area_adjustment_notifications__isnull=True
     )
-    for user_preference in UserPreferences.objects.filter(
+    for user_preference in UserPreferences.objects.using(alias).filter(
         Q(tool_adjustment_notifications__isnull=False) | Q(area_adjustment_notifications__isnull=False)
     ):
         for tool in user_preference.tool_adjustment_notifications.all():
@@ -90,20 +98,21 @@ def migrate_adjustment_request_reviewers_forward(apps, schema_editor):
             area_adjustments[area.id].add(user_preference.user)
             # Add managers who want to receive all
             area_adjustments[area.id].update(managers_all_area_adjustments)
-    for tool in Tool.objects.in_bulk(tool_adjustments.keys()).values():
+    for tool in Tool.objects.using(alias).in_bulk(tool_adjustments.keys()).values():
         tool._adjustment_request_reviewers.set(tool_adjustments[tool.id])
-    for area in Area.objects.in_bulk(area_adjustments.keys()).values():
+    for area in Area.objects.using(alias).in_bulk(area_adjustments.keys()).values():
         area.adjustment_request_reviewers.set(area_adjustments[area.id])
 
 
 def migrate_adjustment_request_reviewers_reverse(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Tool = apps.get_model("NEMO", "Tool")
     Area = apps.get_model("NEMO", "Area")
-    for tool in Tool.objects.all():
+    for tool in Tool.objects.using(alias).all():
         for user in tool._adjustment_request_reviewers.all():
             if user.preferences:
                 user.preferences.tool_adjustment_notifications.add(tool)
-    for area in Area.objects.all():
+    for area in Area.objects.using(alias).all():
         for user in area.adjustment_request_reviewers.all():
             if user.preferences:
                 user.preferences.area_adjustment_notifications.add(area)

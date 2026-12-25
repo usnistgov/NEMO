@@ -6,16 +6,18 @@ from django.db import migrations, models
 
 
 def migrate_tool_usage_questions_forward(apps, schema_editor):
+    alias = schema_editor.connection.alias
     ToolUsageQuestions = apps.get_model("NEMO", "ToolUsageQuestions")
-    for tool_question in ToolUsageQuestions.objects.all():
+    for tool_question in ToolUsageQuestions.objects.using(alias).all():
         tool_question.name = f"{tool_question.tool.name} #{tool_question.display_order}"
         tool_question.only_for_tools.set([tool_question.tool])
         tool_question.save()
 
 
 def migrate_tool_usage_questions_reverse(apps, schema_editor):
+    alias = schema_editor.connection.alias
     ToolUsageQuestions = apps.get_model("NEMO", "ToolUsageQuestions")
-    for tool_question in ToolUsageQuestions.objects.all():
+    for tool_question in ToolUsageQuestions.objects.using(alias).all():
         for tool in tool_question.only_for_tools.all():
             new_tool_usage_question = ToolUsageQuestions()
             new_tool_usage_question.name = tool_question.name
@@ -24,7 +26,7 @@ def migrate_tool_usage_questions_reverse(apps, schema_editor):
             new_tool_usage_question.questions_type = tool_question.questions_type
             new_tool_usage_question.questions = tool_question.questions
             new_tool_usage_question.tool = tool
-            new_tool_usage_question.save()
+            new_tool_usage_question.save(using=alias)
             new_tool_usage_question.only_for_projects.set(tool_question.only_for_projects.all())
         tool_question.delete()
 

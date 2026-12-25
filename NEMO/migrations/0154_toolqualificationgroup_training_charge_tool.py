@@ -5,8 +5,9 @@ from django.db import migrations, models
 
 
 def set_tool_qualification_group_charge_tool(apps, schema_editor):
+    alias = schema_editor.connection.alias
     ToolQualificationGroup = apps.get_model("NEMO", "ToolQualificationGroup")
-    for group in ToolQualificationGroup.objects.all():
+    for group in ToolQualificationGroup.objects.using(alias).all():
         group.training_charge_tool = group.tools.first()
         group.save()
 

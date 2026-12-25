@@ -11,8 +11,9 @@ class Migration(migrations.Migration):
     ]
 
     def update_landing_page_choice(apps, schema_editor):
+        alias = schema_editor.connection.alias
         LandingPageChoice = apps.get_model("NEMO", "LandingPageChoice")
-        for choice in LandingPageChoice.objects.all():
+        for choice in LandingPageChoice.objects.using(alias).all():
             if choice.hide_from_users or choice.hide_from_staff:
                 if not choice.hide_from_users:
                     choice.view_permissions = "non_staff_users"
@@ -23,8 +24,9 @@ class Migration(migrations.Migration):
                 choice.save()
 
     def update_landing_page_choice_reverse(apps, schema_editor):
+        alias = schema_editor.connection.alias
         LandingPageChoice = apps.get_model("NEMO", "LandingPageChoice")
-        for choice in LandingPageChoice.objects.all():
+        for choice in LandingPageChoice.objects.using(alias).all():
             if "is_authenticated" not in choice.view_permissions:
                 if "non_staff_users" in choice.view_permissions:
                     choice.hide_from_users = False
