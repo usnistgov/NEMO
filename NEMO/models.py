@@ -663,11 +663,9 @@ class TemporaryPhysicalAccessRequest(BaseModel):
         return result
 
     def reviewers(self) -> QuerySetType[User]:
-        # Create the list of users to notify/show request to. If the physical access request area's
-        # list of reviewers is empty, send/show to all facility managers
-        facility_managers = User.objects.filter(is_active=True, is_facility_manager=True)
-        area_reviewers = self.physical_access_level.area.access_request_reviewers.filter(is_active=True)
-        return area_reviewers or facility_managers
+        # Create the list of users to notify/show request to
+        area = self.physical_access_level.area
+        return get_request_reviewers(area.access_request_reviewers, area.facility_managers_can_review_access_requests)
 
     def clean(self):
         if self.start_time and self.end_time and self.end_time <= self.start_time:
@@ -1440,7 +1438,13 @@ class Tool(SerializationByNameModel):
         verbose_name="adjustment request reviewers",
         blank=True,
         related_name="adjustment_request_reviewer_on_tools",
-        help_text="Users who can approve/deny adjustment requests for this tool. Defaults to facility managers if left blank.",
+        help_text="Users who can approve/deny adjustment requests for this tool. If there are no active reviewers, facility managers will review them.",
+    )
+    _facility_managers_can_review_adjustment_requests = models.BooleanField(
+        default=True,
+        db_column="facility_managers_can_review_adjustment_requests",
+        verbose_name="facility managers can review adjustment requests",
+        help_text="Check this box to let facility managers review adjustment requests in addition to the reviewers above. When unchecked, facility managers only review them if there are no active reviewers.",
     )
     # Extra info
     _location = models.CharField(
@@ -1777,6 +1781,19 @@ class Tool(SerializationByNameModel):
             if self.is_child_tool()
             else self._adjustment_request_reviewers
         )
+
+    @property
+    def facility_managers_can_review_adjustment_requests(self) -> bool:
+        return (
+            self.parent_tool.facility_managers_can_review_adjustment_requests
+            if self.is_child_tool()
+            else self._facility_managers_can_review_adjustment_requests
+        )
+
+    @facility_managers_can_review_adjustment_requests.setter
+    def facility_managers_can_review_adjustment_requests(self, value):
+        self.raise_setter_error_if_child_tool("facility_managers_can_review_adjustment_requests")
+        self._facility_managers_can_review_adjustment_requests = value
 
     @property
     def location(self):
@@ -2964,13 +2981,21 @@ class Area(MPTTModel):
         User,
         blank=True,
         related_name="adjustment_request_reviewer_on_areas",
-        help_text="Users who can approve/deny adjustment requests for this area. Defaults to facility managers if left blank.",
+        help_text="Users who can approve/deny adjustment requests for this area. If there are no active reviewers, facility managers will review them.",
+    )
+    facility_managers_can_review_adjustment_requests = models.BooleanField(
+        default=True,
+        help_text="Check this box to let facility managers review adjustment requests in addition to the reviewers above. When unchecked, facility managers only review them if there are no active reviewers.",
     )
     access_request_reviewers = models.ManyToManyField(
         User,
         blank=True,
         related_name="access_request_reviewer_on_areas",
-        help_text="Users who can approve/deny access requests for this area. Defaults to facility managers if left blank.",
+        help_text="Users who can approve/deny access requests for this area. If there are no active reviewers, facility managers will review them.",
+    )
+    facility_managers_can_review_access_requests = models.BooleanField(
+        default=True,
+        help_text="Check this box to let facility managers review access requests in addition to the reviewers above. When unchecked, facility managers only review them if there are no active reviewers.",
     )
 
     # Additional information
@@ -5597,19 +5622,14 @@ class AdjustmentRequest(BaseModel):
         return list(result)
 
     def reviewers(self) -> QuerySetType[User]:
-        # Create the list of users to notify/show request to. If the adjustment request has a tool/area and their
-        # list of reviewers is empty, send/show to all facility managers
-        facility_managers = User.objects.filter(is_active=True, is_facility_manager=True)
-        if self.item_tool:
-            tool = self.item_tool
-            if self.item_tool.parent_tool_id:
-                tool = self.item_tool.parent_tool
-            tool_reviewers = tool._adjustment_request_reviewers.filter(is_active=True)
-            return tool_reviewers or facility_managers
-        if self.item_area:
-            area_reviewers = self.item_area.adjustment_request_reviewers.filter(is_active=True)
-            return area_reviewers or facility_managers
-        return facility_managers
+        # Create the list of users who can review the request and are notified about it. If the adjustment request
+        # doesn't have a tool/area, it's all facility managers. Note that facility managers can always see all requests
+        item = self.item_tool or self.item_area
+        if item:
+            return get_request_reviewers(
+                item.adjustment_request_reviewers, item.facility_managers_can_review_adjustment_requests
+            )
+        return User.objects.filter(is_active=True, is_facility_manager=True)
 
     def apply_adjustment_text(self) -> str:
         result = "Are you sure you want to adjust this charge?"
@@ -6090,6 +6110,18 @@ def validate_waive_information(item: BillableItemMixin) -> Dict:
         if not item.waived_on:
             errors["waived_on"] = _("This field is required")
     return errors
+
+
+def get_request_reviewers(reviewers, include_facility_managers: bool) -> QuerySetType[User]:
+    """
+    Returns the active users who can review requests, given the reviewers explicitly set on a tool or area.
+    Facility managers are included when allowed, or when there are no active reviewers.
+    """
+    active_users = User.objects.filter(is_active=True)
+    active_reviewers = active_users.filter(id__in=reviewers.values("id"))
+    if include_facility_managers or not active_reviewers.exists():
+        return active_users.filter(Q(is_facility_manager=True) | Q(id__in=reviewers.values("id")))
+    return active_reviewers
 
 
 def record_remote_many_to_many_changes_and_save(request, obj, form, change, many_to_many_field, save_function_pointer):

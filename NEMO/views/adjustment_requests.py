@@ -90,7 +90,7 @@ def adjustment_requests(request, status: int):
         # only show own requests
         adj_requests = my_requests
     elif user_is_reviewer:
-        # show all requests the user can review, exclude the rest
+        # show all requests the user can review (or all of them for facility managers), exclude the rest
         adj_requests = for_reviewer(adj_requests, user)
 
     # Special case here if we have set tool, area or status and no results => reset the parameter so we don't get stuck
@@ -644,26 +644,15 @@ def adjustments_csv_export(request_list: List[AdjustmentRequest]) -> HttpRespons
 
 
 def for_reviewer(adjustment_request_qs: QuerySet[AdjustmentRequest], user: User) -> QuerySet[AdjustmentRequest]:
-    # Start with the base conditions: the user is an explicit reviewer, or he created the adjustment request
+    # Facility managers can see all the requests, even the ones they cannot review and are not notified about
+    if user.is_facility_manager:
+        return adjustment_request_qs
+
+    # Otherwise the user has to be an explicit reviewer, or have created the adjustment request
     tools_user_can_review = Tool.objects.filter(_adjustment_request_reviewers=user).values("id")
     can_review_tool = Q(item_tool_id__in=tools_user_can_review) | Q(item_tool__parent_tool_id__in=tools_user_can_review)
     can_review_area = Q(item_area_id__in=Area.objects.filter(adjustment_request_reviewers=user).values("id"))
     created_request = Q(creator=user)
-
-    # If the user is a facility manager, add the new condition.
-    if user.is_facility_manager:
-        # Condition for tool/area with an empty reviewer list.
-        tools_with_reviewers = Tool.objects.filter(_adjustment_request_reviewers__isnull=False).values("id")
-        tool_has_no_reviewers = ~Q(item_tool_id__in=tools_with_reviewers) & ~Q(
-            item_tool__parent_tool_id__in=tools_with_reviewers
-        )
-        area_has_no_reviewers = ~Q(
-            item_area_id__in=Area.objects.filter(adjustment_request_reviewers__isnull=False).values("id")
-        )
-
-        # Now, the logic is: "user is a reviewer OR tool has no reviewers".
-        can_review_tool |= tool_has_no_reviewers
-        can_review_area |= area_has_no_reviewers
 
     final_query = created_request | can_review_tool | can_review_area
 

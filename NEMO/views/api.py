@@ -467,6 +467,7 @@ class ToolViewSet(ModelViewSet):
         "_superusers": manykey_filters,
         "_staff": manykey_filters,
         "_adjustment_request_reviewers": manykey_filters,
+        "_facility_managers_can_review_adjustment_requests": boolean_filters,
         "_serial": string_filters,
         "_category": string_filters,
         "_description": string_filters,
@@ -584,6 +585,8 @@ class AreaViewSet(ModelViewSet):
         "maximum_capacity": number_filters,
         "count_staff_in_occupancy": boolean_filters,
         "count_service_personnel_in_occupancy": boolean_filters,
+        "facility_managers_can_review_adjustment_requests": boolean_filters,
+        "facility_managers_can_review_access_requests": boolean_filters,
         "core_facility": key_filters,
     }
 

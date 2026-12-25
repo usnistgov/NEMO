@@ -393,7 +393,10 @@ class ToolAdmin(admin.ModelAdmin):
                 )
             },
         ),
-        ("Approval", {"fields": ("_adjustment_request_reviewers",)}),
+        (
+            "Approval",
+            {"fields": ("_adjustment_request_reviewers", "_facility_managers_can_review_adjustment_requests")},
+        ),
         (
             "Reservation",
             {
@@ -691,7 +694,17 @@ class AreaAdmin(DraggableMPTTAdmin):
                 )
             },
         ),
-        ("Approval", {"fields": ("adjustment_request_reviewers", "access_request_reviewers")}),
+        (
+            "Approval",
+            {
+                "fields": (
+                    "adjustment_request_reviewers",
+                    "facility_managers_can_review_adjustment_requests",
+                    "access_request_reviewers",
+                    "facility_managers_can_review_access_requests",
+                )
+            },
+        ),
         (
             "Reservation",
             {
@@ -1557,6 +1570,27 @@ class UserAdminForm(forms.ModelForm):
         widget=FilteredSelectMultiple(verbose_name="tools", is_stacked=False),
     )
 
+    adjustment_request_reviewer_on_tools = forms.ModelMultipleChoiceField(
+        queryset=Tool.objects.filter(parent_tool__isnull=True),
+        required=False,
+        widget=FilteredSelectMultiple(verbose_name="tools", is_stacked=False),
+        help_text="Select the tools for which this user can approve/deny adjustment requests.",
+    )
+
+    adjustment_request_reviewer_on_areas = forms.ModelMultipleChoiceField(
+        queryset=Area.objects.all(),
+        required=False,
+        widget=FilteredSelectMultiple(verbose_name="areas", is_stacked=False),
+        help_text="Select the areas for which this user can approve/deny adjustment requests.",
+    )
+
+    access_request_reviewer_on_areas = forms.ModelMultipleChoiceField(
+        queryset=Area.objects.all(),
+        required=False,
+        widget=FilteredSelectMultiple(verbose_name="areas", is_stacked=False),
+        help_text="Select the areas for which this user can approve/deny access requests.",
+    )
+
     primary_owner_on_tools = forms.ModelMultipleChoiceField(
         queryset=Tool.objects.filter(parent_tool__isnull=True),
         required=False,
@@ -1575,6 +1609,15 @@ class UserAdminForm(forms.ModelForm):
         set_reverse_many_to_many_admin_field(self, "backup_owner_on_tools", "backup_for_tools")
         set_reverse_many_to_many_admin_field(self, "superuser_on_tools", "superuser_for_tools")
         set_reverse_many_to_many_admin_field(self, "staff_on_tools", "staff_for_tools")
+        set_reverse_many_to_many_admin_field(
+            self, "adjustment_request_reviewer_on_tools", "adjustment_request_reviewer_on_tools"
+        )
+        set_reverse_many_to_many_admin_field(
+            self, "adjustment_request_reviewer_on_areas", "adjustment_request_reviewer_on_areas"
+        )
+        set_reverse_many_to_many_admin_field(
+            self, "access_request_reviewer_on_areas", "access_request_reviewer_on_areas"
+        )
         set_reverse_many_to_many_admin_field(self, "primary_owner_on_tools", "primary_tool_owner")
 
     def clean_managed_users(self):
@@ -1637,6 +1680,9 @@ class UserAdmin(admin.ModelAdmin):
                     "backup_owner_on_tools",
                     "staff_on_tools",
                     "superuser_on_tools",
+                    "adjustment_request_reviewer_on_tools",
+                    "adjustment_request_reviewer_on_areas",
+                    "access_request_reviewer_on_areas",
                     "projects",
                     "managed_projects",
                     "managed_accounts",
@@ -1704,6 +1750,12 @@ class UserAdmin(admin.ModelAdmin):
             obj.superuser_for_tools.set(form.cleaned_data["superuser_on_tools"])
         if "staff_on_tools" in form.changed_data:
             obj.staff_for_tools.set(form.cleaned_data["staff_on_tools"])
+        if "adjustment_request_reviewer_on_tools" in form.changed_data:
+            obj.adjustment_request_reviewer_on_tools.set(form.cleaned_data["adjustment_request_reviewer_on_tools"])
+        if "adjustment_request_reviewer_on_areas" in form.changed_data:
+            obj.adjustment_request_reviewer_on_areas.set(form.cleaned_data["adjustment_request_reviewer_on_areas"])
+        if "access_request_reviewer_on_areas" in form.changed_data:
+            obj.access_request_reviewer_on_areas.set(form.cleaned_data["access_request_reviewer_on_areas"])
 
 
 @register(PhysicalAccessLog)

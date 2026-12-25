@@ -17,7 +17,7 @@ class AccessRequestVisibilityTestCase(NEMOTestCaseMixin, TestCase):
         self.manager = User.objects.create(username="manager", is_facility_manager=True)
         self.staff = User.objects.create(username="staff", is_staff=True)
         self.outsider = User.objects.create(username="outsider")
-        area = Area.objects.create(name="Restricted area")
+        area = Area.objects.create(name="Restricted area", facility_managers_can_review_access_requests=False)
         area.access_request_reviewers.add(self.reviewer)
         other_area = Area.objects.create(name="Other area")
         other_area.access_request_reviewers.add(self.other_reviewer)
