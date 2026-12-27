@@ -183,6 +183,13 @@ class DocumentModelAdmin(admin.TabularInline):
     extra = 1
 
 
+class SeparatedStackedInline(admin.StackedInline):
+    """Stacked inline with each item displayed as its own section, with a header bar and a border"""
+
+    class Media:
+        css = {"all": ("admin/stacked_inline/stacked_inline.css",)}
+
+
 class CoreFacilityAdminForm(forms.ModelForm):
     class Meta:
         model = CoreFacility
