@@ -17,6 +17,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse, QueryDict
 from django.urls import reverse
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET, require_POST
@@ -200,6 +201,12 @@ class PostUsageQuestion:
     def get_default_value(self):
         # Initial data always has precedence over the default value from the question definition
         return self.initial_data if self.initial_data is not None else self.default_value
+
+    def get_escaped_default_value(self) -> str:
+        # Initial data can come from user answers, so it always needs to be escaped when rendered in HTML.
+        # get_default_value has to stay unescaped since it is used for comparing choices and extracting data
+        default_value = self.get_default_value()
+        return escape(default_value) if default_value is not None else ""
 
     @property
     def is_required(self):
@@ -421,7 +428,7 @@ class PostUsageDropdownQuestion(PostUsageQuestion):
                 index += 1
         result += "</select>"
         if self.readonly and self.get_default_value() in self.choices:
-            result += f'<input type="hidden" name="{self.form_name}" value="{self.get_default_value()}">'
+            result += f'<input type="hidden" name="{self.form_name}" value="{self.get_escaped_default_value()}">'
         if self.help:
             result += f'<div style="font-size:smaller;color:#999;">{self.help}</div>'
         result += "</div>"
@@ -451,7 +458,7 @@ class PostUsageTextFieldQuestion(PostUsageQuestion):
         required = "required" if self.is_required else ""
         pattern = f'pattern="{self.pattern}"' if self.pattern else ""
         placeholder = f'placeholder="{self.placeholder}"' if self.placeholder else ""
-        default_value = f'value="{self.get_default_value()}"' if self.get_default_value() is not None else ""
+        default_value = f'value="{self.get_escaped_default_value()}"' if self.get_default_value() is not None else ""
         result += self.render_input(readonly, required, pattern, placeholder, default_value)
         if self.suffix:
             result += f'<span class="input-group-addon">{self.suffix}</span>'
@@ -488,7 +495,7 @@ class PostUsageTextAreaFieldQuestion(PostUsageTextFieldQuestion):
         rows = f'rows="{str(self.rows)}"' if self.rows else ""
         rows_parameter = f", {str(self.rows)}" if self.rows else ""
         on_input = f'oninput="auto_size_textarea(this{rows_parameter});"' if self.auto_resize else ""
-        return f'<textarea {on_input} class="form-control" id="{self.form_name}" name="{self.form_name}" {rows} {placeholder} {required} {readonly} style="height:inherit" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">{self.get_default_value() or ""}</textarea>'
+        return f'<textarea {on_input} class="form-control" id="{self.form_name}" name="{self.form_name}" {rows} {placeholder} {required} {readonly} style="height:inherit" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">{self.get_escaped_default_value()}</textarea>'
 
     def render_script(self, virtual_inputs: bool, item, dynamic_field_name: str) -> str:
         super_script = super().render_script(virtual_inputs, item, dynamic_field_name)
@@ -568,7 +575,7 @@ class PostUsageFormulaQuestion(PostUsageQuestion):
             formula_url = f'data-formula-url="{reverse("formula_preview", args=[ContentType.objects.get_for_model(item).id, item.id, dynamic_field_name, self.name])}"'
             result += f'<div class="form-group {extra_class}" style="{max_width}">'
             result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}</label>'
-            result += f'<input type="text" {formula_url} disabled class="form-control formula-input-preview" value="{self.get_default_value() if self.get_default_value() is not None else ""}">'
+            result += f'<input type="text" {formula_url} disabled class="form-control formula-input-preview" value="{self.get_escaped_default_value()}">'
             result += "</div>"
         return result
 
@@ -1437,13 +1444,16 @@ class PostUsageRatingQuestion(PostUsageQuestion):
         if self.max_rating < 1:
             raise Exception("Rating question 'max_rating' must be at least 1")
 
+    def get_initial_rating(self) -> int:
+        # Initial data can come from user answers, so ignore anything that is not a valid number
+        return quiet_int(self.get_default_value(), 0)
+
     def render_element(self, virtual_inputs: bool, item, dynamic_field_name: str, extra_class="") -> str:
         title = self.title_html or self.title
         max_width = f"max-width:{self.max_width}px" if self.max_width else ""
-        default_value = self.get_default_value()
+        initial_value = self.get_initial_rating()
         required = "required" if self.is_required else ""
         readonly = "readonly" if self.readonly else ""
-        initial_value = int(default_value) if default_value is not None else 0
         cursor = "default" if self.readonly else "pointer"
         result = f'<div class="form-group {extra_class}" style="{max_width}">'
         result += (
@@ -1453,7 +1463,7 @@ class PostUsageRatingQuestion(PostUsageQuestion):
         result += (
             f'<input aria-label="rating value" type="number" id="{self.form_name}" name="{self.form_name}" '
             f'min="1" max="{self.max_rating}" style="opacity:0;height:1px;width:1px;" {required} {readonly} '
-            f'tabindex="-1" value="{default_value or ""}">'
+            f'tabindex="-1" value="{initial_value or ""}">'
         )
         result += f'<div class="dynamic-form-rating" id="{self.form_name}_stars" style="font-size:1.5em;line-height:1.5;cursor:{cursor};">'
         for i in range(1, self.max_rating + 1):
@@ -1468,8 +1478,7 @@ class PostUsageRatingQuestion(PostUsageQuestion):
     def render_script(self, virtual_inputs: bool, item, dynamic_field_name: str) -> str:
         if self.readonly:
             return ""
-        default_value = self.get_default_value()
-        initial_value = int(default_value) if default_value is not None else 0
+        initial_value = self.get_initial_rating()
         return f"""<script>(function() {{
     var stars = $('#{self.form_name}_stars .dynamic-form-rating-star');
     var input = $('#{self.form_name}');

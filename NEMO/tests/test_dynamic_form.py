@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from django.http import QueryDict
 from django.template import Context, Template
 from django.test import TestCase
+from django.utils.html import escape
 
 from NEMO.exceptions import RequiredUnansweredQuestionsException
 from NEMO.models import Tool
@@ -928,3 +929,69 @@ class TestDynamicForm(NEMOTestCaseMixin, TestCase):
         self.assertEqual(extracted_value["test_group2"]["user_input"]["0"]["test_func2"], str(12))
         self.assertEqual(extracted_value["test_group2"]["user_input"]["2"]["test_func2"], str(24))
         self.assertEqual(extracted_value["test_sum"]["user_input"], str(48))
+
+    # Closes the attribute or textarea the answer is rendered in, then tries to inject a script
+    malicious_answer = """'"></textarea><script>alert("xss")</script>"""
+
+    def _questions_of_all_types(self) -> list[dict]:
+        choices = {"choices": ["a", "b"]}
+        return [
+            {"name": "q_textbox", "type": "textbox", "title": "Textbox"},
+            {"name": "q_textarea", "type": "textarea", "title": "Textarea"},
+            {"name": "q_number", "type": "number", "title": "Number"},
+            {"name": "q_float", "type": "float", "title": "Float"},
+            {"name": "q_radio", "type": "radio", "title": "Radio", **choices},
+            {"name": "q_checkbox", "type": "checkbox", "title": "Checkbox", **choices},
+            {"name": "q_dropdown", "type": "dropdown", "title": "Dropdown", **choices},
+            {"name": "q_rating", "type": "rating", "title": "Rating"},
+            {"name": "q_formula", "type": "formula", "title": "Formula", "formula": "1", "show_formula_preview": True},
+        ]
+
+    def _assert_malicious_answer_escaped(self, rendered: str, question_type: str):
+        self.assertNotIn("<script>alert(", rendered)
+        self.assertNotIn(self.malicious_answer, rendered)
+        # these types render the answer itself, so it should be there but escaped
+        if question_type in ["textbox", "textarea", "number", "float", "formula"]:
+            self.assertIn(escape(self.malicious_answer), rendered)
+
+    def test_initial_data_is_escaped_when_rendered(self):
+        for question in self._questions_of_all_types():
+            for readonly in [False, True]:
+                with self.subTest(type=question["type"], readonly=readonly):
+                    question_data = {**question, "readonly": readonly}
+                    initial_data = {question["name"]: {**question_data, "user_input": self.malicious_answer}}
+                    form = DynamicForm(json.dumps([question_data]), initial_data=initial_data)
+                    self._assert_malicious_answer_escaped(
+                        form.render(self.tool, "pre_usage_question"), question["type"]
+                    )
+
+    def test_group_initial_data_is_escaped_when_rendered(self):
+        for question in self._questions_of_all_types():
+            with self.subTest(type=question["type"]):
+                group = {"name": "q_group", "type": "group", "title": "Group", "max_number": 3, "questions": [question]}
+                rows = {"0": {question["name"]: self.malicious_answer}, "1": {question["name"]: self.malicious_answer}}
+                initial_data = {"q_group": {**group, "user_input": rows}}
+                form = DynamicForm(json.dumps([group]), initial_data=initial_data)
+                self._assert_malicious_answer_escaped(form.render(self.tool, "pre_usage_question"), question["type"])
+
+    def test_readonly_dropdown_escapes_choice_and_still_matches(self):
+        question = {"name": "q", "type": "dropdown", "title": "Q", "choices": ['5" & up', "other"], "readonly": True}
+        form = DynamicForm(json.dumps([question]), initial_data={"q": {**question, "user_input": '5" & up'}})
+        rendered = form.render(self.tool, "pre_usage_question")
+        self.assertIn('<input type="hidden" name="df_q" value="5&quot; &amp; up">', rendered)
+
+    def test_escaping_does_not_change_extracted_initial_data(self):
+        question = {"name": "q", "type": "textbox", "title": "Q"}
+        answer = 'R&D <5" wafer'
+        initial_data = {"q": {**question, "user_input": answer}}
+        extracted = DynamicForm(json.dumps([question])).extract_with_initial_data(initial_data)
+        self.assertEqual(json.loads(extracted)["q"]["user_input"], answer)
+
+    def test_rating_initial_data(self):
+        question = {"name": "q", "type": "rating", "title": "Q"}
+        for answer, expected in [("3", "3"), ("invalid", "")]:
+            with self.subTest(answer=answer):
+                form = DynamicForm(json.dumps([question]), initial_data={"q": {**question, "user_input": answer}})
+                rendered = form.render(self.tool, "pre_usage_question")
+                self.assertIn(f'tabindex="-1" value="{expected}"', rendered)
+                self.assertIn(f"var currentRating = {expected or 0};", rendered)
