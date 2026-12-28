@@ -1,5 +1,6 @@
 import datetime
 from datetime import timedelta
+from urllib.parse import unquote, urlsplit
 
 import requests
 from django.conf import settings
@@ -7,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.template import Context, Template
-from django.urls import Resolver404, resolve
+from django.urls import NoReverseMatch, Resolver404, resolve, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
@@ -35,7 +36,9 @@ def landing(request):
     if request.device == "mobile":
         landing_page_choices = landing_page_choices.exclude(hide_from_mobile_devices=True)
     landing_page_choices = [
-        landing_page_choice for landing_page_choice in landing_page_choices if landing_page_choice.can_user_view(user)
+        landing_page_choice
+        for landing_page_choice in landing_page_choices
+        if landing_page_choice.can_user_view(user) and landing_page_choice.external_url() is not None
     ]
 
     if not settings.ALLOW_CONDITIONAL_URLS:
@@ -79,7 +82,6 @@ def landing(request):
         "landing_page_choices": landing_page_choices,
         "self_log_in": able_to_self_log_in_to_area(request.user),
         "self_log_out": able_to_self_log_out_of_area(request.user),
-        "script_name": settings.FORCE_SCRIPT_NAME,
         "facility_rules_required_message": Template(
             ApplicationCustomization.get("facility_rules_required_message")
         ).render(Context()),
@@ -94,19 +96,40 @@ def landing(request):
     return render(request, "landing.html", dictionary)
 
 
-def valid_url_for_landing(url) -> bool:
-    if url.startswith("/"):
-        # Internal URL. let's check if it resolves
+def valid_url_for_landing(url: str) -> bool:
+    if not url:
+        return False
+
+    if not url.startswith("/"):
         try:
-            resolve(url)
-        except Resolver404:
-            return False
-    else:
+            reverse(url)
+            return True
+        except NoReverseMatch:
+            pass
+
+    parsed_url = urlsplit(url)
+    if parsed_url.scheme or parsed_url.netloc:
         # External URL, let's check if it exists
         try:
             response = requests.head(url, timeout=0.3)
             if response.status_code > 400:
                 return False
         except Exception:
+            return False
+        return True
+
+    if not url.startswith("/"):
+        return False
+
+    # Internal URL. Let's check if it resolves, excluding query and fragment.
+    path = unquote(parsed_url.path)
+    try:
+        resolve(path)
+    except Resolver404:
+        if not settings.APPEND_SLASH or path.endswith("/"):
+            return False
+        try:
+            resolve(f"{path}/")
+        except Resolver404:
             return False
     return True

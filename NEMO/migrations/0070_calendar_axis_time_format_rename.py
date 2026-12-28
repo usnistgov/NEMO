@@ -9,20 +9,22 @@ class Migration(migrations.Migration):
     ]
 
     def migrate_calendar_axis_time_format(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        calendar_time_format = Customization.objects.filter(name="calendar_time_format").first()
+        calendar_time_format = Customization.objects.using(alias).filter(name="calendar_time_format").first()
         if calendar_time_format:
             calendar_time_format.name = "calendar_axis_time_format"
             calendar_time_format.save()
-            Customization.objects.filter(name="calendar_time_format").delete()
+            Customization.objects.using(alias).filter(name="calendar_time_format").delete()
 
     def reverse_calendar_axis_time_format(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        calendar_axis_time_format = Customization.objects.filter(name="calendar_axis_time_format").first()
+        calendar_axis_time_format = Customization.objects.using(alias).filter(name="calendar_axis_time_format").first()
         if calendar_axis_time_format:
             calendar_axis_time_format.name = "calendar_time_format"
             calendar_axis_time_format.save()
-            Customization.objects.filter(name="calendar_axis_time_format").delete()
+            Customization.objects.using(alias).filter(name="calendar_axis_time_format").delete()
 
     operations = [
         migrations.RunPython(migrate_calendar_axis_time_format, reverse_calendar_axis_time_format),

@@ -9,7 +9,7 @@ BASE_DIR = "/nemo"
 # -------------------- Django settings for NEMO --------------------
 # ------------------------------------------------------------------
 # Customize these to suit your needs. Documentation can be found at:
-# https://docs.djangoproject.com/en/3.2/ref/settings/
+# https://docs.djangoproject.com/en/5.2/ref/settings/
 
 # Core settings
 # DANGER: SETTING "DEBUG = True" ON A PRODUCTION SYSTEM IS EXTREMELY DANGEROUS.
@@ -61,7 +61,7 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "login"
 
 # -------------------- Date and time formats --------------------
-# See allowed formats at https://docs.djangoproject.com/en/3.2/ref/templates/builtins/#std:templatefilter-date
+# See allowed formats at https://docs.djangoproject.com/en/5.2/ref/templates/builtins/#std:templatefilter-date
 # Those formats are used ONLY IF USE_L10N = False (see below)
 DATETIME_FORMAT = "l, F jS, Y @ g:i A"
 SHORT_DATETIME_FORMAT = "m/d/Y @ g:i A"
@@ -345,6 +345,10 @@ ALLOW_CONDITIONAL_URLS = True
 # When true, interlock function will be enabled and request will be made to lock/unlock interlocks.
 # When false, the feature will be disabled
 INTERLOCKS_ENABLED = False
+
+# List of additional trusted hosts allowed to embed documents (e.g. PDFs/videos) in the popup viewer.
+# By default, same origin URLs (matching SERVER_DOMAIN or ALLOWED_HOSTS) are embeddable.
+# EMBEDDABLE_DOCUMENT_HOSTS = []
 
 # There are three options out-of-the-box to authenticate users (uncomment the one you decide on):
 #   1) A decoupled remote user via HTTP HEADER method (such as Kerberos authentication from a reverse proxy etc.)

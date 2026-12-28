@@ -10,23 +10,27 @@ class Migration(migrations.Migration):
     ]
 
     def update_customization_remote_work_ask_explicitly(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        customization_behalf, created = Customization.objects.get_or_create(name="remote_work_ask_explicitly")
+        customization_behalf, created = Customization.objects.using(alias).get_or_create(
+            name="remote_work_ask_explicitly"
+        )
         customization_behalf.name = "remote_work_on_behalf_of_user"
         customization_behalf.value = "always" if created else "ask"
         customization_behalf.save()
-        Customization.objects.filter(name="remote_work_ask_explicitly").delete()
+        Customization.objects.using(alias).filter(name="remote_work_ask_explicitly").delete()
 
     def update_customization_remote_work_ask_explicitly_reverse(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        customization_behalf = Customization.objects.filter(name="remote_work_on_behalf_of_user").first()
+        customization_behalf = Customization.objects.using(alias).filter(name="remote_work_on_behalf_of_user").first()
         if customization_behalf.value == "ask":
             customization_behalf.name = "remote_work_ask_explicitly"
             customization_behalf.value = "enabled"
             customization_behalf.save()
         else:
             customization_behalf.delete()
-        Customization.objects.filter(name="remote_work_on_behalf_of_user").delete()
+        Customization.objects.using(alias).filter(name="remote_work_on_behalf_of_user").delete()
 
     operations = [
         migrations.RunPython(

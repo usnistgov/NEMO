@@ -280,10 +280,15 @@ def add_document_to_project(request, project_id: int):
 @login_required
 @require_GET
 def projects(request):
+    from NEMO.billing_service import billing_service
+
     user: User = request.user
+    managed_projects = billing_service.get_managed_projects(user)
     dictionary = {
         "manager_view": True,
-        "managed_projects": user.managed_projects.order_by("-active", "name"),
+        "managed_projects": Project.objects.filter(id__in=[project.id for project in managed_projects]).order_by(
+            "-active", "name"
+        ),
         "users": User.objects.all(),
     }
     return render(request, "accounts_and_projects/projects.html", dictionary)
@@ -362,7 +367,7 @@ def transfer_charges(request):
 
 
 def get_charges_for_project_and_user(
-    form: ProjectTransferForm, params: QueryDict, username: str = None, filter_selected=True
+    form: ProjectTransferForm, params: QueryDict, username: str | None = None, filter_selected=True
 ) -> List[BillableItem]:
     dictionary = params.copy()
     dictionary["username"] = username

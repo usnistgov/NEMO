@@ -115,7 +115,7 @@
                                 {% with user.active_project_count as active_project_count %}
                                     <div class="alert alert-info">
                                         {# djlint:off #}
-                                        You are logged in to the <b>{{ user.area_access_record.area }}</b>{% if self_log_out %} (<a href="{% url 'self_log_out' user.id %}">logout</a>){% endif %}.
+                                        You are logged in to the <b>{{ user.area_access_record.area }}</b>{% if self_log_out %} (<a href="{% url 'self_log_out' %}">logout</a>){% endif %}.
                                         {# djlint:on #}
                                         Usage time is being billed to the project named <b>{{ user.billing_to_project.get_display }}</b>.
                                         {% if active_project_count > 1 %}
@@ -136,7 +136,7 @@
             {% for choice in landing_page_choices %}
                 {% if forloop.counter0|divisibleby:4 %}<div class="row">{% endif %}
                     <div class="col-md-3 text-center" style="margin-bottom:30px">
-                        <a href="{% if choice.url|first == '/' %}{{ script_name|default_if_none:"" }}{% endif %}{{ choice.url }}"
+                        <a href="{{ choice.external_url }}"
                            {% if choice.open_in_new_tab %}target="_blank" {% else %}onclick="show_spinner();"{% endif %}
                            {% if choice.secure_referral %}rel="noopener noreferrer"{% endif %}
                            style="text-decoration: none !important">

@@ -156,6 +156,81 @@
             </div>
         </div>
         <div class="customization-separation" style="margin-bottom: 15px"></div>
+        <h3 class="customization-section-title">User preference defaults</h3>
+        <div class="help-block light-grey">These settings only apply to new users.</div>
+        <div class="form-group">
+            <label class="control-label col-md-4 col-lg-3">Usage reminders</label>
+            <div class="col-md-8 col-lg-9">
+                <div class="radio">
+                    <label>
+                        <input type="radio"
+                               name="user_preference_default_usage_reminder_emails"
+                               {% if user_preference_default_usage_reminder_emails == "enabled" %}checked{% endif %}
+                               value="enabled">
+                        On
+                    </label>
+                    <label>
+                        <input type="radio"
+                               name="user_preference_default_usage_reminder_emails"
+                               {% if user_preference_default_usage_reminder_emails != "enabled" %}checked{% endif %}
+                               value="off">
+                        Off
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="control-label col-md-4 col-lg-3">Reservation reminders</label>
+            <div class="col-md-8 col-lg-9">
+                <div class="radio">
+                    <label>
+                        <input type="radio"
+                               name="user_preference_default_reservation_reminder_emails"
+                               {% if user_preference_default_reservation_reminder_emails == "enabled" %}checked{% endif %}
+                               value="enabled">
+                        On
+                    </label>
+                    <label>
+                        <input type="radio"
+                               name="user_preference_default_reservation_reminder_emails"
+                               {% if user_preference_default_reservation_reminder_emails != "enabled" %}checked{% endif %}
+                               value="off">
+                        Off
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="control-label col-md-4 col-lg-3">Reservation ending reminders</label>
+            <div class="col-md-8 col-lg-9">
+                <div class="radio">
+                    <label>
+                        <input type="radio"
+                               name="user_preference_default_reservation_ending_reminder_emails"
+                               {% if user_preference_default_reservation_ending_reminder_emails == "enabled" %}checked{% endif %}
+                               value="enabled">
+                        On
+                    </label>
+                    <label>
+                        <input type="radio"
+                               name="user_preference_default_reservation_ending_reminder_emails"
+                               {% if user_preference_default_reservation_ending_reminder_emails != "enabled" %}checked{% endif %}
+                               value="off">
+                        Off
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="control-label col-md-4 col-lg-3">Recurring charges reminders</label>
+            <div class="col-lg-offset-3 col-md-offset-4 col-md-8 col-lg-9 help-block light-grey">
+                <p style="margin-top: -24px;">
+                    To manage recurring charges email defaults, go to
+                    <a href="{% url 'customization' 'recurring_charges' %}#recurring_charges_default_send_reminder_emails">Customization &gt; Recurring charges</a>.
+                </p>
+            </div>
+        </div>
+        <div class="customization-separation" style="margin-bottom: 15px"></div>
         <h3 class="customization-section-title">Access expiration - Site alerts</h3>
         <div class="form-group {% if errors.user_access_expiration_banner_warning %}has-error{% endif %}">
             <label class="control-label col-md-4 col-lg-3" for="user_access_expiration_banner_warning">Display warning</label>

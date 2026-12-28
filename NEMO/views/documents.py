@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import posixpath
 import zipfile
 from typing import List
 
@@ -11,13 +12,26 @@ from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbid
 from django.shortcuts import get_object_or_404, render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET, require_POST
+from django.views.static import serve
 
+from NEMO.constants import MEDIA_PROTECTED
 from NEMO.models import BaseDocumentModel
-from NEMO.utilities import (
-    export_format_datetime,
-    supported_embedded_pdf_extensions,
-    supported_embedded_video_extensions,
-)
+from NEMO.utilities import export_format_datetime
+
+
+def normalize_media_path(path) -> str:
+    return posixpath.normpath(path.replace("\\", "/")).lstrip("/") if path else ""
+
+
+def is_protected_media_path(path):
+    return path.split("/", 1)[0] == MEDIA_PROTECTED
+
+
+def serve_media(request, path, document_root):
+    clean_path: str = normalize_media_path(path)
+    if is_protected_media_path(clean_path) and not request.user.is_any_part_of_staff:
+        return HttpResponseForbidden()
+    return serve(request, clean_path, document_root=document_root)
 
 
 @login_required
@@ -27,21 +41,18 @@ def media_view(request, popup, content_type_id, document_id):
     document = get_object_or_404(content_type.model_class(), pk=document_id)
     if not document.is_allowed(request.user):
         return HttpResponseForbidden("You do not have permission to access this document.")
-    video = any([document.link().lower().endswith(ext) for ext in supported_embedded_video_extensions])
-    pdf = any([document.link().lower().endswith(ext) for ext in supported_embedded_pdf_extensions])
-    if not video and not pdf:
+    embedded_type = document.can_be_embedded(request)
+    if not embedded_type:
         return HttpResponseBadRequest(
-            mark_safe(
-                f'Unsupported file format. Click <a href="{document.link()}" target="_blank">here</a> to download the document'
-            )
+            mark_safe(f'Click <a href="{document.link()}" target="_blank">here</a> to download the document')
         )
     dictionary = {
         "popup_view": popup == "true",
         "document": document,
         "controls": True,
         "autoplay": False,
-        "video": video,
-        "pdf": pdf,
+        "video": embedded_type == "video",
+        "pdf": embedded_type == "pdf",
     }
     return render(request, "snippets/embedded_document.html", dictionary)
 

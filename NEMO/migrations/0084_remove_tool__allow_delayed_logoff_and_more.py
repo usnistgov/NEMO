@@ -10,14 +10,16 @@ class Migration(migrations.Migration):
     ]
 
     def migrate_tool_delayed_logoff(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Tool = apps.get_model("NEMO", "Tool")
-        for tool in Tool.objects.filter(_allow_delayed_logoff=True):
+        for tool in Tool.objects.using(alias).filter(_allow_delayed_logoff=True):
             tool._max_delayed_logoff = 120
             tool.save(update_fields=["_max_delayed_logoff"])
 
     def reverse_tool_delayed_logoff(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Tool = apps.get_model("NEMO", "Tool")
-        for tool in Tool.objects.filter(_max_delayed_logoff__isnull=False):
+        for tool in Tool.objects.using(alias).filter(_max_delayed_logoff__isnull=False):
             tool._allow_delayed_logoff = True
             tool.save(update_fields=["_allow_delayed_logoff"])
 

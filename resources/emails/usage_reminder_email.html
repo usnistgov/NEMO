@@ -1,3 +1,4 @@
+{% load custom_tags_and_filters %}
 <html lang="en">
     <head>
         <meta charset="utf-8">
@@ -26,6 +27,11 @@
                         If you are off campus, the staff can assist you with relinquishing tool control (if you forgot to do so).
                         You can reply to this email to contact staff with any questions or concerns.
                     </p>
+                </td>
+            </tr>
+            <tr>
+                <td style="padding: 10px; font-size: 12px; color: #666;">
+                    To stop receiving these emails, go to <a href="{% absolute_url 'user_preferences' %}#email_notifications_label">User Preferences &gt; Email notifications</a> in {{ site_title }} and turn off reservation reminders.
                 </td>
             </tr>
         </table>

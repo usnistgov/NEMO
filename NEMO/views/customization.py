@@ -24,6 +24,7 @@ from django.shortcuts import redirect, render
 from django.template import Context, Template, TemplateDoesNotExist
 from django.template.loader import get_template
 from django.utils import timezone
+from django.utils.text import capfirst
 from django.views.decorators.http import require_GET, require_POST
 
 from NEMO.apps import init_admin_site
@@ -277,6 +278,7 @@ class ApplicationCustomization(CustomizationBase):
         "facility_rules_name": "Facility rules tutorial",
         "facility_rules_required_message": '{% load static %}\n<a href="{% url \'facility_rules\' %}">\n  <div class="well clearfix">\n    <div class="col-lg-2 text-center">\n      <img src="{% static \'icons/caution.png\' %}" alt="Caution image" height="128" width="128">\n    </div>\n    <div class="col-lg-8 text-center">\n      <h2>{{ facility_name }} Rules Tutorial</h2>\n      <p style="text-align: center">\nYou must complete your {{ facility_name }} rules tutorial before you can make reservations or use {{ facility_name }} tools. Click here to begin the tutorial.\n      </p>\n    </div>\n    <div class="col-lg-2 text-center">\n      <img src="{% static \'icons/agreement.png\' %}" alt="Agreement icon" height="128" width="128">\n    </div>\n  </div>\n</a>',
         "site_title": "NEMO",
+        "extra_footer": "",
         "self_log_in": "",
         "self_log_out": "",
         "calendar_login_logout": "",
@@ -305,6 +307,14 @@ class ApplicationCustomization(CustomizationBase):
         context_dict = super().context()
         context_dict["badge_readers"] = BadgeReader.objects.all()
         return context_dict
+
+    def validate(self, name, value):
+        if name == "extra_footer" and value:
+            try:
+                Template(value).render(Context({"no_links": False}))
+                Template(value).render(Context({"no_links": True}))
+            except Exception as e:
+                raise ValidationError(str(e))
 
     def save(self, request, element=None):
         errors = super().save(request, element)
@@ -347,6 +357,9 @@ class ProjectsAccountsCustomization(CustomizationBase):
         "project_type_allow_multiple": "",
         "account_enable_manager_edit_mode": "",
         "project_hide_project_info": "",
+        "project_manager_name": "principal investigator",
+        "project_manager_name_plural": "principal investigators",
+        "project_manager_short_name": "PI",
     }
 
     def validate(self, name, value):
@@ -356,12 +369,36 @@ class ProjectsAccountsCustomization(CustomizationBase):
             except Exception as e:
                 raise ValidationError(str(e))
 
+    @classmethod
+    def set(cls, name, value):
+        super().set(name, value)
+        from NEMO.admin import ProjectAdmin
+
+        if name == "project_application_identifier_name":
+            ProjectAdmin.get_application_identifier.short_description = cls.get(name)
+        if name and name in ["project_manager_name", "project_manager_name_plural", "project_manager_short_name"]:
+            ProjectAdmin.get_managers.short_description = capfirst(
+                cls.get_project_manager_name(plural=True, short=True)
+            )
+
+    @classmethod
+    def get_project_manager_name(cls, plural=False, short=False, raise_exception=True) -> str:
+        # Returns the name used for project managers (i.e. "principal investigator", "PIs" etc.)
+        if short:
+            short_name = cls.get("project_manager_short_name", raise_exception)
+            if short_name:
+                return f"{short_name}s" if plural else short_name
+        return cls.get("project_manager_name_plural" if plural else "project_manager_name", raise_exception)
+
 
 @customization(key="user", title="User")
 class UserCustomization(CustomizationBase):
     variables = {
         "default_user_training_not_required": "",
         "default_user_is_inactive": "",
+        "user_preference_default_usage_reminder_emails": "enabled",
+        "user_preference_default_reservation_reminder_emails": "enabled",
+        "user_preference_default_reservation_ending_reminder_emails": "enabled",
         "user_type_required": "",
         "user_list_active_only": "",
         "user_list_on_search_view": "enabled",
@@ -441,10 +478,12 @@ class CalendarCustomization(CustomizationBase):
         "calendar_all_tools": "",
         "calendar_all_areas": "",
         "calendar_all_areastools": "",
+        "calendar_my_projects": "",
         "calendar_outage_recurrence_limit": "90",
         "calendar_qualified_tools": "",
         "calendar_tool_category_filter": "",
         "calendar_configuration_in_reservations": "",
+        "calendar_show_reservation_titles": "",
         "calendar_status_bar_show_tool_reservation_policy": "enabled",
         "calendar_status_bar_show_tool_pinned_comments": "enabled",
         "calendar_status_bar_show_tool_latest_problem": "enabled",
@@ -550,6 +589,23 @@ class StatusDashboardCustomization(CustomizationBase):
         "dashboard_staff_status_absence_view_accounting_officer": "",
         "dashboard_tool_sort": "name",
     }
+
+    @classmethod
+    def user_can_display_multiple_staff_status_weeks(cls, user) -> bool:
+        if user.is_facility_manager:
+            return True
+        if not user.is_any_part_of_staff:
+            return False
+        check_future_status = cls.get("dashboard_staff_status_check_future_status")
+        user_can_check_future_status = (
+            not check_future_status
+            or check_future_status == "staffs"
+            or check_future_status == "managers"
+            and user.is_facility_manager
+        )
+        staff_view = cls.get("dashboard_staff_status_staff_view")
+        user_can_view_month = staff_view not in ("day", "week")
+        return user_can_check_future_status and user_can_view_month
 
 
 @customization(key="interlock", title="Interlock")

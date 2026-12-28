@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
-from typing import Union
 
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
@@ -11,6 +10,7 @@ from django.forms import (
     CharField,
     ChoiceField,
     DateField,
+    DateInput,
     Form,
     ImageField,
     IntegerField,
@@ -20,6 +20,7 @@ from django.forms import (
 )
 from django.forms.utils import ErrorDict, ErrorList
 from django.utils import timezone
+from django.utils.text import capfirst
 from django.utils.translation import gettext_lazy as _
 
 from NEMO.models import (
@@ -59,7 +60,7 @@ from NEMO.utilities import (
     new_model_copy,
     quiet_int,
 )
-from NEMO.views.customization import ToolCustomization, UserRequestsCustomization
+from NEMO.views.customization import ProjectsAccountsCustomization, ToolCustomization, UserRequestsCustomization
 
 
 class UserForm(ModelForm):
@@ -83,6 +84,67 @@ class UserForm(ModelForm):
             "qualifications",
         ]
 
+    # many-to-many field name -> name of the foreign key on its through model
+    completion_date_fields = {"safety_trainings": "safety_training", "onboarding_phases": "onboarding_phase"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Add an optional completion date field for each safety training and onboarding phase
+        for field_name, item_name in self.completion_date_fields.items():
+            dates = {}
+            if self.instance.pk:
+                through = getattr(User, field_name).through
+                dates = dict(
+                    through.objects.filter(user=self.instance).values_list(f"{item_name}_id", "completion_date")
+                )
+            for item in self.fields[field_name].queryset:
+                self.fields[self.completion_date_name(field_name, item)] = DateField(
+                    required=False,
+                    initial=dates.get(item.pk),
+                    label=f"{item} completion date",
+                    widget=DateInput(
+                        attrs={
+                            "class": "form-control completion-date",
+                            "autocomplete": "off",
+                            "placeholder": "Completion date",
+                            "aria-label": f"{item} completion date",
+                        }
+                    ),
+                )
+
+    @staticmethod
+    def completion_date_name(field_name, item) -> str:
+        return f"{field_name}_completion_date_{item.pk}"
+
+    def _checklist(self, field_name):
+        selected = {str(getattr(value, "pk", value)) for value in self[field_name].value() or []}
+        return [
+            {
+                "item": item,
+                "checked": str(item.pk) in selected,
+                "completion_date": self[self.completion_date_name(field_name, item)],
+            }
+            for item in self.fields[field_name].queryset
+        ]
+
+    def safety_trainings_checklist(self):
+        return self._checklist("safety_trainings")
+
+    def onboarding_phases_checklist(self):
+        return self._checklist("onboarding_phases")
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        for field_name, item_name in self.completion_date_fields.items():
+            through = getattr(User, field_name).through
+            for item in self.cleaned_data[field_name]:
+                date_name = self.completion_date_name(field_name, item)
+                # Leave the existing date alone if it wasn't submitted at all
+                if self.add_prefix(date_name) in self.data:
+                    through.objects.filter(user=self.instance, **{item_name: item}).update(
+                        completion_date=self.cleaned_data[date_name]
+                    )
+
 
 class ProjectForm(ModelForm):
     class Meta:
@@ -97,6 +159,9 @@ class ProjectForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        project_managers_name = capfirst(ProjectsAccountsCustomization.get_project_manager_name(plural=True))
+        self.fields["managers"].label = project_managers_name
+        self.fields["managers"].widget.verbose_name = project_managers_name
         if self.instance.pk:
             self.fields["managers"].initial = self.instance.manager_set.all()
 
@@ -149,8 +214,12 @@ class TaskForm(ModelForm):
         required=False,
         label="Resolution category",
     )
-    action = ChoiceField(choices=[("create", "create"), ("update", "update"), ("resolve", "resolve")], label="Action")
+    action = ChoiceField(
+        choices=[("create", "create"), ("update", "update"), ("resolve", "resolve"), ("duplicate", "duplicate")],
+        label="Action",
+    )
     description = CharField(required=False, label="Description")
+    duplicate_of = ModelChoiceField(queryset=Task.objects.none(), required=False, label="Duplicate of")
     lock = BooleanField(required=False, initial=True)
 
     class Meta:
@@ -163,6 +232,10 @@ class TaskForm(ModelForm):
         self.fields["tool"].required = False
         self.fields["urgency"].required = False
         self.fields["title"].required = False
+        if self.instance.pk:
+            self.fields["duplicate_of"].queryset = Task.objects.filter(
+                tool_id=self.instance.tool_id, cancelled=False, resolved=False
+            ).exclude(pk=self.instance.pk)
 
     def clean_title(self):
         if not ToolCustomization.get_bool("tool_problem_title_enabled"):
@@ -177,23 +250,31 @@ class TaskForm(ModelForm):
     def clean(self):
         if any(self.errors):
             return
-        cleaned_data = super().clean()
+        cleaned_data = super().clean() or {}
         action = cleaned_data["action"]
         if action == "create":
             if not cleaned_data["description"]:
                 raise ValidationError("You must describe the problem.")
-        if action == "resolve":
+        if action in ["resolve", "duplicate"]:
             if self.instance.cancelled or self.instance.resolved:
                 raise ValidationError(
-                    "This task can't be resolved because it is marked as 'cancelled' or 'resolved' already."
+                    "This task can't be resolved or marked as a duplicate because it is marked as 'cancelled' or 'resolved' already."
                 )
-        tool = cleaned_data.get("tool")
+        if action == "duplicate":
+            duplicate_of = cleaned_data.get("duplicate_of")
+            if not duplicate_of:
+                self.add_error("duplicate_of", "Select an active task to mark this task as a duplicate of.")
+            elif duplicate_of.tool_id != self.instance.tool_id:
+                self.add_error("duplicate_of", "A task can only be marked as a duplicate of a task for the same tool.")
+            if cleaned_data.get("tool") and cleaned_data["tool"] != self.instance.tool:
+                self.add_error("tool", "A task's tool cannot be changed when it is marked as a duplicate.")
+        tool: Tool | None = cleaned_data.get("tool")
         if tool and not tool.problem_shutdown_enabled and not is_staff_on_tool(self.user, tool):
             cleaned_data["force_shutdown"] = False
         return cleaned_data
 
     def save(self, commit=True):
-        instance = super(TaskForm, self).save(commit=False)
+        instance: Task = super(TaskForm, self).save(commit=False)
         action = self.cleaned_data["action"]
         description = self.cleaned_data["description"]
         instance.problem_category = self.cleaned_data["problem_category"]
@@ -211,6 +292,7 @@ class TaskForm(ModelForm):
             instance.last_updated_by = self.user
             instance.cancelled = False
             instance.resolved = False
+            instance.duplicate_of = None
             if description:
                 preface = f"On {format_datetime(now)} {self.user.get_full_name()} updated this task:\n"
                 if instance.progress_description is None:
@@ -235,6 +317,15 @@ class TaskForm(ModelForm):
                     ).strip()
                 else:
                     instance.resolution_description = self.cleaned_data["description"]
+        if action == "duplicate":
+            duplicate_of = self.cleaned_data["duplicate_of"]
+            # applies transitivity to make sure we don't have duplicates of duplicates (removes intermediates)
+            Task.objects.filter(duplicate_of=instance).update(duplicate_of=duplicate_of)
+            instance.cancelled = False
+            instance.resolved = True
+            instance.resolution_time = now
+            instance.resolver = self.user
+            instance.duplicate_of = duplicate_of
         return super(TaskForm, self).save(commit=True)
 
 
@@ -296,7 +387,7 @@ class SafetyIssueUpdateForm(ModelForm):
         return self.cleaned_data["update"].strip()
 
     def save(self, commit=True):
-        instance = super(SafetyIssueUpdateForm, self).save(commit=False)
+        instance: SafetyIssue = super(SafetyIssueUpdateForm, self).save(commit=False)
         progress_type = "resolved" if self.cleaned_data["resolved"] else "updated"
         if progress_type == "resolved":
             instance.resolution = self.cleaned_data["update"]
@@ -567,8 +658,8 @@ class AdjustmentRequestForm(ModelForm):
             "item_area",
         ]
 
-    def clean(self) -> dict:
-        cleaned_data = super().clean()
+    def clean(self) -> dict | None:
+        cleaned_data = super().clean() or {}
         item_type = cleaned_data.get("item_type")
         item_id = cleaned_data.get("item_id")
         if item_type and item_id:
@@ -589,6 +680,11 @@ class AdjustmentRequestForm(ModelForm):
             new_project = cleaned_data.get("new_project")
             if new_project and new_project == item.project:
                 cleaned_data["new_project"] = None
+        if cleaned_data.get("waive"):
+            cleaned_data["new_start"] = None
+            cleaned_data["new_end"] = None
+            cleaned_data["new_quantity"] = None
+            cleaned_data["new_project"] = None
         return cleaned_data
 
 
@@ -601,10 +697,10 @@ class StaffAbsenceForm(ModelForm):
 def save_scheduled_outage(
     form: ScheduledOutageForm,
     creator: User,
-    item: Union[Resource, Tool, Area],
-    start: datetime = None,
-    end: datetime = None,
-    title: str = None,
+    item: Resource | Tool | Area,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    title: str | None = None,
     check_policy=True,
 ):
     outage: ScheduledOutage = form.save(commit=False)

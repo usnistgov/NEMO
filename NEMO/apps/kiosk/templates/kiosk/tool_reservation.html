@@ -65,10 +65,12 @@
 <div style="height:350px"></div>
 <script>
 (() => {
-	let unavailable_times = [];
+	// Facility wall-clock times, so they can be compared with the pickers' values regardless of the browser's timezone
+	let unavailable_times = [
 	{% for item in tool_reservation_times %}
-	unavailable_times.push([{{ item.start|date:"U" }},{{ item.end|date:"U" }}]);
+		[{{ item.start|wall_clock_ms }}, {{ item.end|wall_clock_ms }}],
 	{% endfor %}
+	];
 	let start_date_picker = $('#start_date').pickadate(
     {
         format: "{{ pickadate_date_format }}",
@@ -77,14 +79,19 @@
         hiddenName: true,
         onSet: function(event)
         {
-            let date = start_date_picker.pickadate('picker').get('select', '{{ pickadate_date_format }}');
-            end_date_picker.pickadate('picker').set('select', date);
+            if (event.select)
+            {
+                let date = start_date_picker.pickadate('picker').get('select', '{{ pickadate_date_format }}');
+                end_date_picker.pickadate('picker').set('select', date);
+            }
             refresh_times();
         }
     });
 	let end_date_picker = $('#end_date').pickadate({format: "{{ pickadate_date_format }}", formatSubmit: "yyyy-mm-dd", firstDay: 1, hiddenName: true, onSet: refresh_times});
 	let start_time_picker = $('#start').pickatime({interval: {{ calendar_slot_duration }}, format: "{{ pickadate_time_format }}", formatSubmit: "H:i", hiddenName: true, formatLabel: format_labels(true), onSet: function() { end_time_picker.pickatime('picker').render(); }});
 	let end_time_picker = $('#end').pickatime({interval: {{ calendar_slot_duration }}, format: "{{ pickadate_time_format }}", formatSubmit: "H:i", hiddenName: true, formatLabel: format_labels(false)});
+	set_pickers_now({{ facility_now|wall_clock_ms }}, start_date_picker.pickadate('picker'), end_date_picker.pickadate('picker'), start_time_picker.pickatime('picker'), end_time_picker.pickatime('picker'));
+	start_date_picker.pickadate('picker').set('select', '{{ date|input_date_format }}', {format: '{{ pickadate_date_format }}'});
 	function refresh_times()
     {
 		start_time_picker.pickatime('picker').render();
@@ -95,11 +102,10 @@
         return function format_label(time)
         {
             let date_picker = is_start ? start_date_picker : end_date_picker;
-            if (date_picker.pickadate('picker').get('select') && unavailable_times.length > 0)
+            let selected_date = date_picker.pickadate('picker').get('select');
+            if (selected_date && unavailable_times.length > 0)
             {
-                let date_selected = date_picker.pickadate('picker').get('select').pick; // selected date in milliseconds
-                let time_selected = time.pick * 60 * 1000; // time in milliseconds
-                let date_time_selected = (date_selected + time_selected)/1000; // back to seconds to compare with python timestamp
+                let date_time_selected = picker_wall_clock_ms(selected_date, time.pick);
                 for (let i=0 ; i < unavailable_times.length; i++)
                 {
                     let times = unavailable_times[i];
@@ -110,7 +116,7 @@
                         let start_date_selected = start_date_picker.pickadate('picker').get('select');
                         let start_time_selected_obj = start_time_picker.pickatime('picker').get('select');
                         let start_time_selected = (start_date_selected && start_time_selected_obj)
-                            ? (start_date_selected.pick + start_time_selected_obj.pick * 60 * 1000) / 1000
+                            ? picker_wall_clock_ms(start_date_selected, start_time_selected_obj.pick)
                             : null;
                         if (start_time_selected === null || date_time_selected > start_time_selected)
                         {

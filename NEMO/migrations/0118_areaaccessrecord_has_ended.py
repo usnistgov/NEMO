@@ -4,8 +4,9 @@ from django.db import migrations, models
 
 
 def set_area_access_has_ended(apps, schema_editor):
+    alias = schema_editor.connection.alias
     AreaAccessRecord = apps.get_model("NEMO", "AreaAccessRecord")
-    for index, area_access in enumerate(AreaAccessRecord.objects.order_by("id"), start=1):
+    for index, area_access in enumerate(AreaAccessRecord.objects.using(alias).order_by("id"), start=1):
         area_access.has_ended = 0 if area_access.end is None else index
         area_access.save(update_fields=["has_ended"])
 

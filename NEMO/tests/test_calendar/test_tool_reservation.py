@@ -1,4 +1,5 @@
 import calendar
+import json
 from datetime import datetime, timedelta
 
 from django.test import TransactionTestCase
@@ -657,6 +658,34 @@ class ReservationTestCase(NEMOTestCaseMixin, TransactionTestCase):
             reverse("reservation_details", kwargs={"reservation_id": reservation.id}), {}, follow=True
         )
         self.assertEqual(response.status_code, 200)
+
+        reservation.question_data = json.dumps(
+            {
+                "note": {"type": "textbox", "title": "Answer note", "user_input": "<unsafe>"},
+                "items": {
+                    "type": "group",
+                    "title": "Answer items",
+                    "questions": [
+                        {"name": "quantity", "suffix": "kg"},
+                        {"name": "private_quantity", "title": "Readonly quantity", "readonly": True},
+                    ],
+                    "user_input": {"0": {"quantity": "2", "private_quantity": "hidden group answer"}},
+                },
+                "readonly": {"type": "textbox", "title": "Readonly answer", "readonly": True, "user_input": "secret"},
+            }
+        )
+        reservation.save(update_fields=["question_data"])
+        response = self.client.get(reverse("reservation_details", kwargs={"reservation_id": reservation.id}))
+        self.assertContains(response, 'class="table usage-question-answers"')
+        self.assertContains(response, 'class="table table-bordered table-condensed"')
+        self.assertContains(response, "Answer note")
+        self.assertContains(response, "&lt;unsafe&gt;")
+        self.assertContains(response, "Answer items")
+        self.assertContains(response, "2 kg")
+        self.assertNotContains(response, "Readonly answer")
+        self.assertNotContains(response, "secret")
+        self.assertNotContains(response, "Readonly quantity")
+        self.assertNotContains(response, "hidden group answer")
 
     def test_reservation_with_tool_configuration(self):
         config = Configuration.objects.create(

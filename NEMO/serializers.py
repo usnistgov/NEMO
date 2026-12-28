@@ -29,6 +29,8 @@ from NEMO.models import (
     Area,
     AreaAccessRecord,
     BuddyRequest,
+    Closure,
+    ClosureTime,
     Comment,
     Configuration,
     ConfigurationOption,
@@ -41,6 +43,7 @@ from NEMO.models import (
     InterlockCard,
     InterlockCardCategory,
     MembershipHistory,
+    OnboardingPhase,
     PhysicalAccessLevel,
     Project,
     ProjectDiscipline,
@@ -51,6 +54,7 @@ from NEMO.models import (
     ReservationQuestions,
     Resource,
     ResourceCategory,
+    SafetyTraining,
     ScheduledOutage,
     StaffAssistanceRequest,
     StaffCharge,
@@ -59,6 +63,7 @@ from NEMO.models import (
     TemporaryPhysicalAccessRequest,
     Tool,
     ToolCredentials,
+    ToolDocuments,
     ToolQualificationGroup,
     ToolUsageCounter,
     ToolUsageQuestions,
@@ -68,7 +73,9 @@ from NEMO.models import (
     User,
     UserCalendarToolList,
     UserDocuments,
+    UserOnboardingPhase,
     UserPreferences,
+    UserSafetyTraining,
     UserType,
 )
 
@@ -181,6 +188,13 @@ class UserTypeSerializer(ModelSerializer):
 
 class UserSerializer(FlexFieldsSerializerMixin, ModelSerializer):
     user_documents = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    # Many-to-many fields with a custom through model are read-only by default, so they have to be explicitly declared
+    onboarding_phases = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=OnboardingPhase.objects.all()
+    )
+    safety_trainings = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=SafetyTraining.objects.all()
+    )
 
     class Meta:
         model = User
@@ -194,6 +208,19 @@ class UserSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             "user_documents": ("NEMO.serializers.UserDocumentSerializer", {"many": True}),
             "user_permissions": ("NEMO.serializers.PermissionSerializer", {"many": True}),
             "type": ("NEMO.serializers.UserTypeSerializer",),
+            "physical_access_levels": ("NEMO.serializers.PhysicalAccessLevelSerializer", {"many": True}),
+            "qualifications": (
+                "NEMO.serializers.QualificationSerializer",
+                {"source": "qualification_set", "many": True},
+            ),
+            "onboarding_phases": (
+                "NEMO.serializers.UserOnboardingPhaseSerializer",
+                {"source": "useronboardingphase_set", "many": True},
+            ),
+            "safety_trainings": (
+                "NEMO.serializers.UserSafetyTrainingSerializer",
+                {"source": "usersafetytraining_set", "many": True},
+            ),
         }
 
     def to_internal_value(self, data):
@@ -203,6 +230,38 @@ class UserSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             data = data.copy()
             data["badge_number"] = None
         return super().to_internal_value(data)
+
+
+class OnboardingPhaseSerializer(ModelSerializer):
+    class Meta:
+        model = OnboardingPhase
+        fields = "__all__"
+
+
+class UserOnboardingPhaseSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    class Meta:
+        model = UserOnboardingPhase
+        fields = "__all__"
+        expandable_fields = {
+            "user": "NEMO.serializers.UserSerializer",
+            "onboarding_phase": "NEMO.serializers.OnboardingPhaseSerializer",
+        }
+
+
+class SafetyTrainingSerializer(ModelSerializer):
+    class Meta:
+        model = SafetyTraining
+        fields = "__all__"
+
+
+class UserSafetyTrainingSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    class Meta:
+        model = UserSafetyTraining
+        fields = "__all__"
+        expandable_fields = {
+            "user": "NEMO.serializers.UserSerializer",
+            "safety_training": "NEMO.serializers.SafetyTrainingSerializer",
+        }
 
 
 class ProjectDisciplineSerializer(ModelSerializer):
@@ -219,6 +278,17 @@ class UserDocumentSerializer(FlexFieldsSerializerMixin, ModelSerializer):
         fields = "__all__"
         expandable_fields = {
             "user": "NEMO.serializers.UserSerializer",
+        }
+
+
+class ToolDocumentSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    tool = PrimaryKeyRelatedField(queryset=Tool.objects.all())
+
+    class Meta:
+        model = ToolDocuments
+        fields = "__all__"
+        expandable_fields = {
+            "tool": "NEMO.serializers.ToolSerializer",
         }
 
 
@@ -305,6 +375,8 @@ class ToolQualificationGroupSerializer(FlexFieldsSerializerMixin, ModelSerialize
 
 
 class ToolSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    tool_documents = PrimaryKeyRelatedField(source="tooldocuments_set", many=True, read_only=True)
+
     class Meta:
         model = Tool
         fields = "__all__"
@@ -316,6 +388,10 @@ class ToolSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             "_requires_area_access": "NEMO.serializers.AreaSerializer",
             "project": "NEMO.serializers.ProjectSerializer",
             "core_facility": "NEMO.serializers.CoreFacilitySerializer",
+            "tool_documents": (
+                "NEMO.serializers.ToolDocumentSerializer",
+                {"source": "tooldocuments_set", "many": True},
+            ),
         }
 
 
@@ -426,6 +502,7 @@ class TaskSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             "creator": "NEMO.serializers.UserSerializer",
             "last_updated_by": "NEMO.serializers.UserSerializer",
             "resolver": "NEMO.serializers.UserSerializer",
+            "duplicate_of": "NEMO.serializers.TaskSerializer",
         }
 
 
@@ -580,6 +657,28 @@ class PhysicalAccessLevelSerializer(FlexFieldsSerializerMixin, ModelSerializer):
         model = PhysicalAccessLevel
         fields = "__all__"
         expandable_fields = {"area": "NEMO.serializers.AreaSerializer"}
+
+
+class ClosureSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    closure_times = PrimaryKeyRelatedField(source="closuretime_set", many=True, read_only=True)
+
+    class Meta:
+        model = Closure
+        fields = "__all__"
+        expandable_fields = {
+            "physical_access_levels": ("NEMO.serializers.PhysicalAccessLevelSerializer", {"many": True}),
+            "closure_times": (
+                "NEMO.serializers.ClosureTimeSerializer",
+                {"source": "closuretime_set", "many": True},
+            ),
+        }
+
+
+class ClosureTimeSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    class Meta:
+        model = ClosureTime
+        fields = "__all__"
+        expandable_fields = {"closure": "NEMO.serializers.ClosureSerializer"}
 
 
 class BuddyRequestSerializer(FlexFieldsSerializerMixin, ModelSerializer):

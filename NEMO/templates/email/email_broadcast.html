@@ -29,7 +29,7 @@
             <a href="{% url 'email_broadcast' 'project' %}">are working on a project</a>
         </li>
         <li>
-            <a href="{% url 'email_broadcast' 'project-pis' %}">are project principal investigators</a>
+            <a href="{% url 'email_broadcast' 'project-pis' %}">are {{ project_managers_name }}</a>
         </li>
         <li>
             <a href="{% url 'email_broadcast' 'account-managers' %}">are account managers</a>

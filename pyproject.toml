@@ -1,6 +1,6 @@
 [project]
 name = "NEMO"
-version = "8.2.1"
+version = "8.3.0"
 description = "NEMO is a laboratory logistics web application. Use it to schedule reservations, control tool access, track maintenance issues, and more."
 keywords = ["NEMO"]
 readme = "README.md"
@@ -10,7 +10,6 @@ classifiers = [
     "Environment :: Web Environment",
     "Intended Audience :: Science/Research",
     "Intended Audience :: System Administrators",
-    "License :: Public Domain",
     "Natural Language :: English",
     "Operating System :: OS Independent",
     "Framework :: Django :: 5.2",
@@ -22,23 +21,23 @@ classifiers = [
 ]
 requires-python = ">=3.11, <4"
 dependencies = [
-    "cryptography==50.0.2",
-    "Django==5.2.18",
-    "django-auditlog==3.4.1",
+    "Django==5.2.20",
+    "django-auditlog==3.4.3",
     "django-filter==26.2",
-    "django-mptt==0.21.0",
+    "django-mptt==0.25.0",
     "djangorestframework==3.18.3",
     "drf-excel==2.6.0",
     "drf-flex-fields==1.0.2",
-    "fastjsonschema==2.22.2",
+    "fastjsonschema==2.22.3",
     "ldap3==2.9.1",
-    "packaging==26.3",
+    "packaging==26.4",
     "Pillow==13.0.0",
-    "pymodbus==3.16.1",
-    "python-dateutil==3.0.0",
+    "pymodbus==3.16.3",
+    "python-dateutil==4.0.0",
     "requests==2.34.2",
 ]
-license = {file = "LICENSE"}
+license = "NIST-Software"
+license-files = ["LICENSE.md"]
 
 [project.urls]
 Homepage = "https://github.com/usnistgov/NEMO"
@@ -59,7 +58,7 @@ exclude = ["resources", "resources.*", "build", "build.*"]
 "NEMO" = ["**/templates/**/*", "**/static/**/*"]
 
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.black]

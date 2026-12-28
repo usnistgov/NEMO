@@ -18,7 +18,7 @@
                                 History</a>
                             </li>
                         {% endif %}
-                        {% if not hide_data_history or user.is_any_part_of_staff %}
+                        {% if not hide_data_history or user.is_any_part_of_staff or user|is_staff_on_tool:tool %}
                             <li style="width: 48%; text-align: center">
                                 <a href="#usage_data" style="padding: 10px 5px;" onclick="load_usage_data('{{ tool.id }}');">Usage Data History</a>
                             </li>
@@ -59,7 +59,7 @@
                                 <a href="#config" onclick="load_config_history('{{ tool.id }}');">Config History</a>
                             </li>
                         {% endif %}
-                        {% if not hide_data_history or user.is_any_part_of_staff %}
+                        {% if not hide_data_history or user.is_any_part_of_staff or user|is_staff_on_tool:tool %}
                             <li>
                                 <a href="#usage_data" onclick="load_usage_data('{{ tool.id }}');">Run Data History</a>
                             </li>

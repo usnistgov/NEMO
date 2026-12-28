@@ -28,6 +28,8 @@ from NEMO.models import (
     Area,
     AreaAccessRecord,
     BuddyRequest,
+    Closure,
+    ClosureTime,
     Comment,
     Configuration,
     ConfigurationOption,
@@ -40,6 +42,7 @@ from NEMO.models import (
     InterlockCard,
     InterlockCardCategory,
     MembershipHistory,
+    OnboardingPhase,
     PhysicalAccessLevel,
     Project,
     ProjectDiscipline,
@@ -50,6 +53,7 @@ from NEMO.models import (
     ReservationQuestions,
     Resource,
     ResourceCategory,
+    SafetyTraining,
     ScheduledOutage,
     StaffAssistanceRequest,
     StaffCharge,
@@ -57,6 +61,7 @@ from NEMO.models import (
     TemporaryPhysicalAccessRequest,
     Tool,
     ToolCredentials,
+    ToolDocuments,
     ToolQualificationGroup,
     ToolUsageCounter,
     ToolUsageQuestions,
@@ -67,7 +72,9 @@ from NEMO.models import (
     UserType,
     UserCalendarToolList,
     UserDocuments,
+    UserOnboardingPhase,
     UserPreferences,
+    UserSafetyTraining,
 )
 from NEMO.rest_pagination import NEMOPageNumberPagination
 from NEMO.serializers import (
@@ -80,6 +87,8 @@ from NEMO.serializers import (
     AreaSerializer,
     BillableItemSerializer,
     BuddyRequestSerializer,
+    ClosureSerializer,
+    ClosureTimeSerializer,
     ConfigurationOptionSerializer,
     ConfigurationSerializer,
     ConsumableCategorySerializer,
@@ -93,6 +102,7 @@ from NEMO.serializers import (
     InterlockCardSerializer,
     InterlockSerializer,
     MembershipHistorySerializer,
+    OnboardingPhaseSerializer,
     PermissionSerializer,
     PhysicalAccessLevelSerializer,
     ProjectDisciplineSerializer,
@@ -104,6 +114,7 @@ from NEMO.serializers import (
     ReservationSerializer,
     ResourceCategorySerializer,
     ResourceSerializer,
+    SafetyTrainingSerializer,
     ScheduledOutageSerializer,
     StaffAssistanceRequestSerializer,
     StaffChargeSerializer,
@@ -111,6 +122,7 @@ from NEMO.serializers import (
     TemporaryPhysicalAccessRequestSerializer,
     ToolCommentSerializer,
     ToolCredentialsSerializer,
+    ToolDocumentSerializer,
     ToolQualificationGroupSerializer,
     ToolSerializer,
     ToolStatusSerializer,
@@ -121,18 +133,20 @@ from NEMO.serializers import (
     UsageEventSerializer,
     UserCalendarToolListSerializer,
     UserDocumentSerializer,
+    UserOnboardingPhaseSerializer,
     UserPreferenceSerializer,
+    UserSafetyTrainingSerializer,
     UserSerializer,
     UserTypeSerializer,
 )
 from NEMO.templatetags.custom_tags_and_filters import app_version
+from NEMO.views.documents import is_protected_media_path, normalize_media_path
 from NEMO.typing import QuerySetType
 from NEMO.utilities import export_format_datetime, load_properties_schemas, remove_duplicates
 from NEMO.views.api_billing import (
     BillingFilterForm,
     get_billing_charges,
 )
-from NEMO.constants import MEDIA_PROTECTED
 from NEMO.views.customization import ApplicationCustomization
 from NEMO.views.qualifications import disqualify, qualify
 from NEMO.policy import policy_class as policy
@@ -298,6 +312,52 @@ class UserViewSet(ModelViewSet):
     }
 
 
+class OnboardingPhaseViewSet(ModelViewSet):
+    filename = "onboarding_phases"
+    queryset = OnboardingPhase.objects.all()
+    serializer_class = OnboardingPhaseSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "name": string_filters,
+        "display_order": number_filters,
+    }
+
+
+class SafetyTrainingViewSet(ModelViewSet):
+    filename = "safety_trainings"
+    queryset = SafetyTraining.objects.all()
+    serializer_class = SafetyTrainingSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "name": string_filters,
+        "display_order": number_filters,
+    }
+
+
+class UserOnboardingPhaseViewSet(ModelViewSet):
+    filename = "user_onboarding_phases"
+    queryset = UserOnboardingPhase.objects.all()
+    serializer_class = UserOnboardingPhaseSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "user": key_filters,
+        "onboarding_phase": key_filters,
+        "completion_date": date_filters,
+    }
+
+
+class UserSafetyTrainingViewSet(ModelViewSet):
+    filename = "user_safety_trainings"
+    queryset = UserSafetyTraining.objects.all()
+    serializer_class = UserSafetyTrainingSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "user": key_filters,
+        "safety_training": key_filters,
+        "completion_date": date_filters,
+    }
+
+
 class UserDocumentsViewSet(ModelViewSet):
     filename = "user_documents"
     queryset = UserDocuments.objects.all()
@@ -305,6 +365,20 @@ class UserDocumentsViewSet(ModelViewSet):
     filterset_fields = {
         "id": key_filters,
         "user": key_filters,
+        "name": string_filters,
+        "url": string_filters,
+        "display_order": number_filters,
+        "uploaded_at": datetime_filters,
+    }
+
+
+class ToolDocumentsViewSet(ModelViewSet):
+    filename = "tool_documents"
+    queryset = ToolDocuments.objects.all()
+    serializer_class = ToolDocumentSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "tool": key_filters,
         "name": string_filters,
         "url": string_filters,
         "display_order": number_filters,
@@ -332,6 +406,7 @@ class UserPreferencesViewSet(ModelViewSet):
         "email_new_buddy_request_reply": boolean_filters,
         "email_new_adjustment_request_reply": boolean_filters,
         "staff_status_view": string_filters,
+        "staff_status_weeks_in_week_view": number_filters,
         "email_alternate": string_filters,
         "email_send_reservation_emails": number_filters,
         "email_send_buddy_request_replies": number_filters,
@@ -437,11 +512,29 @@ class ToolViewSet(ModelViewSet):
     filterset_fields = {
         "id": key_filters,
         "name": string_filters,
-        "visible": boolean_filters,
+        "visible": number_filters,
+        "parent_tool": key_filters,
+        "_primary_owner": key_filters,
+        "_interlock": key_filters,
+        "_grant_physical_access_level_upon_qualification": key_filters,
+        "_backup_owners": manykey_filters,
+        "_superusers": manykey_filters,
+        "_staff": manykey_filters,
+        "_adjustment_request_reviewers": manykey_filters,
+        "_facility_managers_can_review_adjustment_requests": boolean_filters,
         "_serial": string_filters,
         "_category": string_filters,
+        "_description": string_filters,
+        "_tool_calendar_color": string_filters,
+        "_tool_reservation_calendar_color": string_filters,
+        "_phone_number": string_filters,
+        "_notification_email_address": string_filters,
+        "_grant_badge_reader_access_upon_qualification": string_filters,
         "_operational": boolean_filters,
         "_location": string_filters,
+        "_ask_to_leave_area_when_done_using": boolean_filters,
+        "_policy_off_between_times": boolean_filters,
+        "_policy_off_weekend": boolean_filters,
         "_missed_reservation_threshold": number_filters,
         "_late_cancellation_reservation_threshold": number_filters,
         "_qualification_reminder_days": string_filters,
@@ -452,6 +545,20 @@ class ToolViewSet(ModelViewSet):
         "_requires_area_occupancy_minimum": number_filters,
         "_problem_shutdown_enabled": boolean_filters,
         "_core_facility": key_filters,
+        "_reservation_horizon": number_filters,
+        "_minimum_usage_block_time": number_filters,
+        "_maximum_usage_block_time": number_filters,
+        "_maximum_reservations_per_day": number_filters,
+        "_maximum_future_reservations": number_filters,
+        "_minimum_time_between_reservations": number_filters,
+        "_maximum_future_reservation_time": number_filters,
+        "_max_delayed_logoff": number_filters,
+        "_operation_mode": number_filters,
+        "_abuse_weight": number_filters,
+        "_policy_off_start_time": time_filters,
+        "_policy_off_end_time": time_filters,
+        "_commissioned_date": date_filters,
+        "_decommissioned_date": date_filters,
     }
 
 
@@ -532,6 +639,8 @@ class AreaViewSet(ModelViewSet):
         "maximum_capacity": number_filters,
         "count_staff_in_occupancy": boolean_filters,
         "count_service_personnel_in_occupancy": boolean_filters,
+        "facility_managers_can_review_adjustment_requests": boolean_filters,
+        "facility_managers_can_review_access_requests": boolean_filters,
         "core_facility": key_filters,
     }
 
@@ -729,6 +838,8 @@ class TaskViewSet(ModelViewSet):
         "safety_hazard": boolean_filters,
         "creator_id": key_filters,
         "creator": key_filters,
+        "duplicate_of_id": key_filters,
+        "duplicate_of": key_filters,
         "creation_time": datetime_filters,
         "estimated_resolution_time": datetime_filters,
         "problem_category": key_filters,
@@ -958,6 +1069,32 @@ class PhysicalAccessLevelViewSet(ModelViewSet):
     }
 
 
+class ClosureViewSet(ModelViewSet):
+    filename = "closures"
+    queryset = Closure.objects.all()
+    serializer_class = ClosureSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "name": string_filters,
+        "alert_days_before": number_filters,
+        "notify_managers_last_occurrence": boolean_filters,
+        "staff_absent": boolean_filters,
+        "physical_access_levels": manykey_filters,
+    }
+
+
+class ClosureTimeViewSet(ModelViewSet):
+    filename = "closure_times"
+    queryset = ClosureTime.objects.all()
+    serializer_class = ClosureTimeSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "closure": key_filters,
+        "start_time": datetime_filters,
+        "end_time": datetime_filters,
+    }
+
+
 class BuddyRequestViewSet(ModelViewSet):
     filename = "buddy_requests"
     queryset = BuddyRequest.objects.all()
@@ -1078,7 +1215,6 @@ class ToolCredentialsViewSet(ModelViewSet):
         "id": key_filters,
         "tool": key_filters,
         "username": string_filters,
-        "password": string_filters,
         "comments": string_filters,
         "authorized_staff": manykey_filters,
     }
@@ -1276,15 +1412,15 @@ class MediaAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, path, *args, **kwargs):
-        clean_path = unquote(path)
+        clean_path = normalize_media_path(unquote(path))
         user: User = request.user
-        if clean_path.startswith(MEDIA_PROTECTED) and not user.is_any_part_of_staff:
+        if is_protected_media_path(clean_path) and not user.is_any_part_of_staff:
             return HttpResponseForbidden()
         if not clean_path or not default_storage.exists(clean_path):
             return HttpResponseNotFound()
         # Guess the MIME type of the media file from its extension.
         # This is good enough since those files are ours, and we typically use the correct extensions.
-        mimetype, encoding = mimetypes.guess_type(path, strict=True)
+        mimetype, encoding = mimetypes.guess_type(clean_path, strict=True)
         if not mimetype:
             return HttpResponseBadRequest()
         return FileResponse(default_storage.open(clean_path), content_type=mimetype)

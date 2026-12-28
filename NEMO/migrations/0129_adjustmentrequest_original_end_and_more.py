@@ -6,11 +6,12 @@ from django.db import migrations, models
 
 
 def set_adj_request_original_item_data(apps, schema_editor):
+    alias = schema_editor.connection.alias
     AdjustmentRequest = apps.get_model("NEMO", "AdjustmentRequest")
-    for adj in AdjustmentRequest.objects.filter(item_type__isnull=False, item_id__isnull=False):
+    for adj in AdjustmentRequest.objects.using(alias).filter(item_type__isnull=False, item_id__isnull=False):
         model = apps.get_model(adj.item_type.app_label, adj.item_type.model)
         try:
-            item = model.objects.get(pk=adj.item_id)
+            item = model.objects.using(alias).get(pk=adj.item_id)
             if item:
                 updated = False
                 tool_id = getattr(item, "tool_id", None)

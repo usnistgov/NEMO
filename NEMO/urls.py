@@ -6,7 +6,7 @@ from django.apps import apps
 from django.conf import settings
 from django.conf.urls import include
 from django.contrib import admin
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_not_required, login_required
 from django.contrib.auth.views import LogoutView
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import HttpResponse
@@ -87,6 +87,8 @@ router.register("auth_groups", api.GroupViewSet)
 router.register("auth_permissions", api.PermissionViewSet)
 router.register("billing", api.BillingViewSet, basename="billing")
 router.register("buddy_requests", api.BuddyRequestViewSet)
+router.register("closures", api.ClosureViewSet)
+router.register("closure_times", api.ClosureTimeViewSet)
 router.register("configurations", api.ConfigurationViewSet)
 router.register("consumable_categories", api.ConsumableCategoryViewSet)
 router.register("consumable_withdrawals", api.ConsumableWithdrawViewSet)
@@ -97,6 +99,7 @@ router.register("interlock_card_categories", api.InterlockCardCategoryViewSet)
 router.register("interlock_cards", api.InterlockCardViewSet)
 router.register("interlocks", api.InterlockViewSet)
 router.register("membership_history", api.MembershipHistoryViewSet)
+router.register("onboarding_phases", api.OnboardingPhaseViewSet)
 router.register("physical_access_levels", api.PhysicalAccessLevelViewSet)
 router.register("temporary_physical_access_requests", api.TemporaryPhysicalAccessRequestViewSet)
 router.register("project_disciplines", api.ProjectDisciplineViewSet)
@@ -109,6 +112,7 @@ router.register("reservation_configuration_options", api.ConfigurationOptionView
 router.register("reservation_questions", api.ReservationQuestionsViewSet)
 router.register("resource_categories", api.ResourceCategoryViewSet)
 router.register("resources", api.ResourceViewSet)
+router.register("safety_trainings", api.SafetyTrainingViewSet)
 router.register("scheduled_outages", api.ScheduledOutageViewSet)
 router.register("staff_assistance_requests", api.StaffAssistanceRequestViewSet)
 router.register("staff_charges", api.StaffChargeViewSet)
@@ -116,6 +120,7 @@ router.register("tasks", api.TaskViewSet)
 router.register("tools", api.ToolViewSet)
 router.register("tool_comments", api.ToolCommentViewSet)
 router.register("tool_credentials", api.ToolCredentialsViewSet)
+router.register("tool_documents", api.ToolDocumentsViewSet, basename="tool_documents")
 router.register("tool_qualification_groups", api.ToolQualificationGroupViewSet)
 router.register("tool_status", api.ToolStatusViewSet, basename="tool_status")
 router.register("tool_usage_counters", api.ToolUsageCounterViewSet)
@@ -127,7 +132,9 @@ router.register("users", api.UserViewSet)
 router.register("user_types", api.UserTypeViewSet)
 router.register("user_documents", api.UserDocumentsViewSet)
 router.register("user_calendar_tool_lists", api.UserCalendarToolListViewSet)
+router.register("user_onboarding_phases", api.UserOnboardingPhaseViewSet)
 router.register("user_preferences", api.UserPreferencesViewSet)
+router.register("user_safety_trainings", api.UserSafetyTrainingViewSet)
 router.register("metadata", api.MetadataViewSet, basename="metadata")
 router.registry.sort(key=sort_urls)
 
@@ -163,11 +170,13 @@ for app in apps.get_app_configs():
 # The order matters for some tests to run properly
 urlpatterns += [
     # Health check
-    path("health/", lambda request: HttpResponse("OK"), name="health_check"),
+    path("health/", login_not_required(lambda request: HttpResponse("OK")), name="health_check"),
     # Authentication & error pages:
     path("login/", authentication.login_user, name="login"),
     path(
-        "logout/", LogoutView.as_view(next_page="landing" if not settings.LOGOUT_REDIRECT_URL else None), name="logout"
+        "logout/",
+        login_not_required(LogoutView.as_view(next_page="landing" if not settings.LOGOUT_REDIRECT_URL else None)),
+        name="logout",
     ),
     path("impersonate/", authentication.impersonate, name="impersonate"),
     path("authorization_failed/", authentication.authorization_failed, name="authorization_failed"),
@@ -462,7 +471,7 @@ urlpatterns += [
     path("send_broadcast_email/", email.send_broadcast_email, name="send_broadcast_email"),
     # Maintenance:
     re_path(
-        r"^maintenance/(?P<sort_by>urgency|force_shutdown|tool|tool___category|problem_category|last_updated|creation_time)/$",
+        r"^maintenance/(?P<sort_by>urgency|force_shutdown|tool|tool___category|problem_category|last_updated|creation_time|id)/$",
         maintenance.maintenance,
         name="maintenance",
     ),
@@ -528,7 +537,10 @@ urlpatterns += [
     path("safety/safety_data_sheets/", safety.safety_data_sheets, name="safety_data_sheets"),
     path("safety/safety_data_sheets/export/", safety.export_safety_data_sheets, name="export_safety_data_sheets"),
     # For backwards compatibility
-    path("safety_data_sheets/", RedirectView.as_view(pattern_name="safety_data_sheets", permanent=True)),
+    path(
+        "safety_data_sheets/",
+        login_required(RedirectView.as_view(pattern_name="safety_data_sheets", permanent=True)),
+    ),
     # Knowledge base
     path("knowledge_base/", knowledge_base.knowledge_base, name="knowledge_base"),
     re_path(
@@ -592,9 +604,9 @@ urlpatterns += [
     path("calendar_self_log_in/", area_access.calendar_self_login, name="calendar_self_log_in"),
     path("force_area_logout/<int:user_id>/", area_access.force_area_logout, name="force_area_logout"),
     path("self_log_in/", area_access.self_log_in, name="self_log_in"),
-    path("self_log_out/<int:user_id>/", area_access.self_log_out, name="self_log_out"),
+    path("self_log_out/", area_access.self_log_out, name="self_log_out"),
     # For backwards compatibility
-    path("usage/", RedirectView.as_view(pattern_name="user_usage", permanent=True), name="usage"),
+    path("usage/", login_required(RedirectView.as_view(pattern_name="user_usage", permanent=True)), name="usage"),
     # Facility usage:
     path("usage/user/", usage.user_usage, name="user_usage"),
     path("usage/staff/", usage.staff_usage, name="staff_usage"),
@@ -632,7 +644,7 @@ urlpatterns += [
     ),
     re_path(
         r"^media/(?P<path>.*)$",
-        login_required(xframe_options_sameorigin(serve)),
+        login_required(xframe_options_sameorigin(documents.serve_media)),
         {"document_root": settings.MEDIA_ROOT},
         name="media",
     ),
@@ -650,7 +662,7 @@ urlpatterns += [
     # Favicon
     path(
         "favicon.ico",
-        RedirectView.as_view(url=staticfiles_storage.url("favicon.ico")),
+        login_not_required(RedirectView.as_view(url=staticfiles_storage.url("favicon.ico"))),
     ),
 ]
 

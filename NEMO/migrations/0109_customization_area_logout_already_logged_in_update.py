@@ -10,20 +10,26 @@ class Migration(migrations.Migration):
     ]
 
     def update_customization_area_logout_already_logged_in(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        customization_area_access = Customization.objects.filter(name="area_logout_already_logged_in").first()
+        customization_area_access = (
+            Customization.objects.using(alias).filter(name="area_logout_already_logged_in").first()
+        )
         if customization_area_access:
             customization_area_access.name = "area_access_logout_already_logged_in"
             customization_area_access.save()
-            Customization.objects.filter(name="area_logout_already_logged_in").delete()
+            Customization.objects.using(alias).filter(name="area_logout_already_logged_in").delete()
 
     def update_customization_area_logout_already_logged_in_reverse(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        customization_area_access = Customization.objects.filter(name="area_access_logout_already_logged_in").first()
+        customization_area_access = (
+            Customization.objects.using(alias).filter(name="area_access_logout_already_logged_in").first()
+        )
         if customization_area_access:
             customization_area_access.name = "area_logout_already_logged_in"
             customization_area_access.save()
-            Customization.objects.filter(name="area_access_logout_already_logged_in").delete()
+            Customization.objects.using(alias).filter(name="area_access_logout_already_logged_in").delete()
 
     operations = [
         migrations.RunPython(

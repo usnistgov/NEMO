@@ -151,6 +151,7 @@
                 safety_height += 46;
             }
             $("#safety_data_sheets_container").css("top", safety_height + "px");
+            $("#safety_data_sheets_container").css("bottom", (($(".page-footer").outerHeight() || 41) + 4) + "px");
         }
         $(window).on("resize", resize_container);
         resize_container();

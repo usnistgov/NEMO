@@ -57,6 +57,7 @@ from NEMO.views.calendar import shorten_reservation
 from NEMO.views.customization import (
     EmailsCustomization,
     InterlockCustomization,
+    ProjectsAccountsCustomization,
     ToolControlCustomization,
     ToolCustomization,
     get_media_file_contents,
@@ -77,7 +78,7 @@ def tool_control(request, item_type="tool", tool_id=None):
     # The tool-choice sidebar is not available for mobile devices, so redirect the user to choose a tool to view.
     if request.device == "mobile" and tool_id is None:
         return redirect("choose_item", next_page="tool_control")
-    tools = Tool.objects.filter(visible=True).order_by("_category", "name")
+    tools = Tool.visible_to(user).order_by("_category", "name")
     dictionary = {"tools": tools, "selected_tool": tool_id}
     # The tool-choice sidebar only needs to be rendered for desktop devices, not mobile devices.
     if request.device == "desktop":
@@ -93,7 +94,7 @@ def tool_status(request, tool_id):
 
     user: User = request.user
     tool = get_object_or_404_from_queryset(
-        Tool.objects.filter(id=tool_id, visible=True).prefetch_related("qualification_set__user")
+        Tool.visible_to(user).filter(id=tool_id).prefetch_related("qualification_set__user")
     )
     current_usage_event = tool.get_current_usage_event()
     user_is_qualified = tool.user_set.filter(id=user.id).exists()
@@ -226,16 +227,23 @@ def tool_config_history(request, tool_id):
 @require_POST
 def usage_data_history(request, tool_id):
     """This method return a dictionary of headers and rows containing run_data information for Usage Events"""
+    tool = get_object_or_404(Tool, pk=tool_id)
+    user_is_staff = request.user.is_any_part_of_staff or request.user.is_staff_on_tool(tool)
+    if ToolControlCustomization.get_bool("tool_control_hide_data_history_users") and not user_is_staff:
+        return HttpResponseForbidden("You do not have permission to view usage data history.")
+
     csv_export = request.POST.get("csv")
     start, end = extract_optional_beginning_and_end_times(request.POST)
     last = request.POST.get("data_history_last")
     user_id = request.POST.get("data_history_user_id")
-    show_project_info = request.POST.get("show_project_info")
+    show_project_info = request.POST.get("show_project_info") and (
+        not ProjectsAccountsCustomization.get_bool("project_hide_project_info") or user_is_staff
+    )
 
     if not last and not start and not end:
         # Default to last 25 records
         last = 25
-    tool_family_ids = Tool.objects.get(pk=tool_id).get_family_tool_ids()
+    tool_family_ids = tool.get_family_tool_ids()
     usage_events = UsageEvent.objects.filter(tool_id__in=tool_family_ids).select_related(
         "user", "operator", "project", "tool"
     )
@@ -493,8 +501,10 @@ def enable_tool(request, tool_id, user_id, project_id, staff_charge):
         area_access_non_remote_enabled = ToolControlCustomization.get_bool(
             "tool_control_use_for_other_area_access_automatically_enabled"
         )
-        if tool.requires_area_access and (
-            remote_work and area_access_remote_enabled or not remote_work and area_access_non_remote_enabled
+        if (
+            tool.requires_area_access
+            and not user.in_area()
+            and (remote_work and area_access_remote_enabled or not remote_work and area_access_non_remote_enabled)
         ):
             area_access = AreaAccessRecord()
             area_access.area = tool.requires_area_access

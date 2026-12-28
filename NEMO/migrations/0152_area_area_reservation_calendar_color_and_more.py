@@ -7,13 +7,14 @@ from django.db.models import F
 
 
 def copy_custom_calendar_colors_to_reservation(apps, schema_editor):
+    alias = schema_editor.connection.alias
     # Copy tool/area color if it was customized to the usage/access color for consistency with previous behavior
     Tool = apps.get_model("NEMO", "Tool")
     Area = apps.get_model("NEMO", "Area")
-    Tool.objects.exclude(_tool_calendar_color__iexact="#33ad33").update(
+    Tool.objects.using(alias).exclude(_tool_calendar_color__iexact="#33ad33").update(
         _tool_reservation_calendar_color=F("_tool_calendar_color")
     )
-    Area.objects.exclude(area_calendar_color__iexact="#88b7cd").update(
+    Area.objects.using(alias).exclude(area_calendar_color__iexact="#88b7cd").update(
         area_reservation_calendar_color=F("area_calendar_color")
     )
 

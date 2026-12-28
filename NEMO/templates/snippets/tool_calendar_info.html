@@ -12,13 +12,15 @@
 {% endif %}
 {% if customizations|get_item:"calendar_status_bar_show_tool_pinned_comments" == "enabled" %}
     {% for pinned_comment in tool.pinned_comments.all %}
-        <div class="label label-danger"
-             style="max-width: {{ customizations|get_item:"calendar_status_bar_tool_max_width" }}px"
-             data-toggle="tooltip"
-             title="{{ pinned_comment.content|linebreaksbr|escape }}">
-            <i aria-hidden="true" class="glyphicon glyphicon-comment"></i>
-            {{ pinned_comment.content }}
-        </div>
+        {% if not pinned_comment.staff_only or user|is_staff_on_tool:tool %}
+            <div class="label label-danger"
+                 style="max-width: {{ customizations|get_item:"calendar_status_bar_tool_max_width" }}px"
+                 data-toggle="tooltip"
+                 title="{{ pinned_comment.content|linebreaksbr|escape }}">
+                <i aria-hidden="true" class="glyphicon glyphicon-comment"></i>
+                {{ pinned_comment.content }}
+            </div>
+        {% endif %}
     {% endfor %}
 {% endif %}
 {% if customizations|get_item:"calendar_status_bar_show_tool_latest_problem" == "enabled" %}

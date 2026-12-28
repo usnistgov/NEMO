@@ -1,0 +1,20 @@
+/* Makes each item of a stacked inline look like its own admin section */
+.inline-group .inline-related:not(.tabular):not(.empty-form)
+{
+    margin-bottom: 20px;
+    border: 1px solid var(--header-bg);
+}
+
+.inline-group .inline-related:not(.tabular) > h3
+{
+    margin: 0;
+    padding: 8px;
+    background: var(--header-bg);
+    color: var(--header-link-color);
+}
+
+.inline-group .inline-related:not(.tabular) > h3 a,
+.inline-group .inline-related:not(.tabular) > h3 label
+{
+    color: var(--header-link-color);
+}

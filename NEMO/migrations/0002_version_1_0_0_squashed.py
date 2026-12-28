@@ -32,11 +32,12 @@ class Migration(migrations.Migration):
     ]
 
     def add_and_set_default_interlock_category(apps, schema_editor):
+        alias = schema_editor.connection.alias
         InterlockCardCategory = apps.get_model("NEMO", "InterlockCardCategory")
         InterlockCard = apps.get_model("NEMO", "InterlockCard")
-        stanford_category = InterlockCardCategory.objects.create(name="Stanford", key="stanford")
-        InterlockCardCategory.objects.create(name="WebRelayHttp", key="web_relay_http")
-        for interlock_card in InterlockCard.objects.all():
+        stanford_category = InterlockCardCategory.objects.using(alias).create(name="Stanford", key="stanford")
+        InterlockCardCategory.objects.using(alias).create(name="WebRelayHttp", key="web_relay_http")
+        for interlock_card in InterlockCard.objects.using(alias).all():
             interlock_card.category = stanford_category
             interlock_card.save()
 

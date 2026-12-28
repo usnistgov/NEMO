@@ -3,6 +3,7 @@ from typing import List, Set
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import F, Q, QuerySet
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -11,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from NEMO.billing_service import billing_service
 from NEMO.decorators import accounting_or_user_office_or_manager_required
 from NEMO.forms import AdjustmentRequestForm
 from NEMO.mixins import BillableItemMixin
@@ -88,7 +90,7 @@ def adjustment_requests(request, status: int):
         # only show own requests
         adj_requests = my_requests
     elif user_is_reviewer:
-        # show all requests the user can review, exclude the rest
+        # show all requests the user can review (or all of them for facility managers), exclude the rest
         adj_requests = for_reviewer(adj_requests, user)
 
     # Special case here if we have set tool, area or status and no results => reset the parameter so we don't get stuck
@@ -151,6 +153,43 @@ def adjustment_requests(request, status: int):
     return render(request, "requests/adjustment_requests/adjustment_requests.html", dictionary)
 
 
+def authorized_charge(type_id, object_id, user, original_item):
+    try:
+        content_type = ContentType.objects.get_for_id(type_id)
+        model = content_type.model_class()
+        if model is None or not issubclass(model, BillableItemMixin):
+            return None
+        item = model.objects.get(pk=object_id)
+    except (ObjectDoesNotExist, ValueError, TypeError):
+        return None
+    if item == original_item or item.can_be_adjusted(user):
+        return item
+    return None
+
+
+def selectable_projects(user: User, customer: User, charge: BillableItemMixin | None, is_reviewer: bool) -> QuerySet:
+    """Returns the projects the given user can select as the new project for this charge"""
+    projects = customer.projects.order_by("-active", "name")
+    if not charge or user == customer or is_reviewer:
+        return projects
+    if charge.get_operator() == user and user.is_staff_on_tool(getattr(charge, "tool", None)):
+        # staff requesting an adjustment for work they did on behalf of the customer
+        return projects
+    # project/account managers can only move charges between projects they manage
+    managed_projects = billing_service.get_managed_projects(user)
+    return projects.filter(id__in=[project.id for project in managed_projects])
+
+
+def adjustment_request_exists(charge: BillableItemMixin, exclude_id=None) -> bool:
+    return (
+        AdjustmentRequest.objects.filter(
+            deleted=False, item_type=ContentType.objects.get_for_model(charge), item_id=charge.id
+        )
+        .exclude(id=exclude_id)
+        .exists()
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def create_adjustment_request(request, request_id=None, item_type_id=None, item_id=None):
@@ -158,18 +197,19 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
     if not AdjustmentRequestsCustomization.are_adjustment_requests_enabled_for_user(user):
         return HttpResponseBadRequest("Adjustment requests are not enabled")
 
-    try:
-        adjustment_request = AdjustmentRequest.objects.get(id=request_id)
-    except AdjustmentRequest.DoesNotExist:
-        adjustment_request = AdjustmentRequest()
-
-    try:
-        item_type = ContentType.objects.get_for_id(item_type_id)
-        adjustment_request.item = item_type.get_object_for_this_type(pk=item_id)
-    except ContentType.DoesNotExist:
-        pass
-
+    adjustment_request = get_object_or_404(AdjustmentRequest, id=request_id) if request_id else AdjustmentRequest()
     edit = bool(adjustment_request.id)
+    if edit and adjustment_request.creator != user and user not in adjustment_request.reviewers():
+        return HttpResponseBadRequest("You are not allowed to edit this request.")
+
+    original_item = adjustment_request.item if edit else None
+    original_new_project_id = adjustment_request.new_project_id
+
+    if item_type_id:
+        item = authorized_charge(item_type_id, item_id, user, original_item)
+        if not item:
+            return HttpResponseBadRequest("You are not allowed to select this charge.")
+        adjustment_request.item = item
     initial_data = {"creator": adjustment_request.creator if edit else user}
     # set those initial properties on the form if we just changed the charge
     item_changed = bool(item_type_id)
@@ -194,11 +234,11 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
     item_id = form.data.get("item_id") if form.is_bound else None
 
     # charge from the form always has priority
-    charge: BillableItemMixin = (
-        ContentType.objects.get_for_id(item_type).get_object_for_this_type(pk=item_id)
-        if item_type and item_id
-        else adjustment_request.item
-    )
+    charge: BillableItemMixin = adjustment_request.item
+    if item_type and item_id:
+        charge = authorized_charge(item_type, item_id, user, original_item)
+        if not charge:
+            return HttpResponseBadRequest("You are not allowed to select this charge.")
 
     # Find the customer:
     # 1. We have a charge, the customer is the customer of the charge
@@ -209,7 +249,9 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
         customer = charge.get_customer()
     elif adjustment_request and adjustment_request.creator_id:
         customer = adjustment_request.creator
-    dictionary = {"item": charge, "form": form, "customer_projects": customer.projects.order_by("-active", "name")}
+    is_reviewer = edit and user in adjustment_request.reviewers()
+    customer_projects = selectable_projects(user, customer, charge, is_reviewer)
+    dictionary = {"item": charge, "form": form, "customer_projects": customer_projects}
     if get_django_view_name_from_url(request.META.get("HTTP_REFERER", "")) == "create_adjustment_request":
         dictionary["select_not_required"] = True
     if not edit:
@@ -223,12 +265,21 @@ def create_adjustment_request(request, request_id=None, item_type_id=None, item_
                 errors.append("You are not allowed to edit deleted requests.")
             if adjustment_request.status != RequestStatus.PENDING:
                 errors.append("Only pending requests can be modified.")
-            if adjustment_request.creator != user and user not in adjustment_request.reviewers():
-                errors.append("You are not allowed to edit this request.")
+        if charge and charge != original_item and adjustment_request_exists(charge, adjustment_request.id):
+            errors.append("An adjustment request already exists for this charge.")
 
         # add errors to the form for better display
         for error in errors:
             form.add_error(None, error)
+
+        # the form already removed the new project if it's the same as the charge's project
+        new_project = form.cleaned_data.get("new_project") if form.is_valid() else None
+        if (
+            new_project
+            and new_project.id != original_new_project_id
+            and not customer_projects.filter(id=new_project.id).exists()
+        ):
+            form.add_error("new_project", "You are not allowed to select this project.")
 
         if form.is_valid():
             adjust_charge = False
@@ -593,26 +644,15 @@ def adjustments_csv_export(request_list: List[AdjustmentRequest]) -> HttpRespons
 
 
 def for_reviewer(adjustment_request_qs: QuerySet[AdjustmentRequest], user: User) -> QuerySet[AdjustmentRequest]:
-    # Start with the base conditions: the user is an explicit reviewer, or he created the adjustment request
+    # Facility managers can see all the requests, even the ones they cannot review and are not notified about
+    if user.is_facility_manager:
+        return adjustment_request_qs
+
+    # Otherwise the user has to be an explicit reviewer, or have created the adjustment request
     tools_user_can_review = Tool.objects.filter(_adjustment_request_reviewers=user).values("id")
     can_review_tool = Q(item_tool_id__in=tools_user_can_review) | Q(item_tool__parent_tool_id__in=tools_user_can_review)
     can_review_area = Q(item_area_id__in=Area.objects.filter(adjustment_request_reviewers=user).values("id"))
     created_request = Q(creator=user)
-
-    # If the user is a facility manager, add the new condition.
-    if user.is_facility_manager:
-        # Condition for tool/area with an empty reviewer list.
-        tools_with_reviewers = Tool.objects.filter(_adjustment_request_reviewers__isnull=False).values("id")
-        tool_has_no_reviewers = ~Q(item_tool_id__in=tools_with_reviewers) & ~Q(
-            item_tool__parent_tool_id__in=tools_with_reviewers
-        )
-        area_has_no_reviewers = ~Q(
-            item_area_id__in=Area.objects.filter(adjustment_request_reviewers__isnull=False).values("id")
-        )
-
-        # Now, the logic is: "user is a reviewer OR tool has no reviewers".
-        can_review_tool |= tool_has_no_reviewers
-        can_review_area |= area_has_no_reviewers
 
     final_query = created_request | can_review_tool | can_review_area
 

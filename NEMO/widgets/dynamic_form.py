@@ -4,10 +4,12 @@ import random
 import re
 import sys
 from collections import Counter
+from collections.abc import Iterable, Mapping
 from copy import copy
 from json import JSONDecodeError, dumps, loads
 from logging import getLogger
-from typing import Any, Callable, Type
+from typing import Callable, Sequence, Type
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -15,14 +17,14 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse, QueryDict
 from django.urls import reverse
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET, require_POST
 
 from NEMO.evaluators import evaluate_expression, get_expression_variables
 from NEMO.exceptions import RequiredUnansweredQuestionsException
-from NEMO.models import Consumable, Task, ToolUsageCounter, ToolUsageQuestions, UsageEvent
-from NEMO.typing import QuerySetType
+from NEMO.models import Consumable, Task, ToolUsageCounter, UsageEvent
 from NEMO.utilities import EmptyHttpRequest, quiet_int, slugify_underscore, strtobool
 from NEMO.views.consumables import make_withdrawal
 
@@ -30,6 +32,114 @@ dynamic_form_logger = getLogger(__name__)
 
 
 GROUP_TYPE_FIELD_KEY = "group"
+
+
+def prepare_questions_and_answers_for_group_rows_for_saved_data(question) -> list[dict]:
+    """Prepare group rows as named child questions with their saved metadata and answers."""
+    question_definitions = question.get("questions", [])
+    if not isinstance(question_definitions, Iterable) or isinstance(question_definitions, (str, bytes, bytearray)):
+        question_definitions = []
+    sub_questions = {
+        sub_question["name"]: sub_question
+        for sub_question in question_definitions
+        if isinstance(sub_question, Mapping) and "name" in sub_question
+    }
+
+    user_input = question.get("user_input", question)
+    if isinstance(user_input, Mapping):
+        input_rows = user_input.items()
+    elif isinstance(user_input, Iterable) and not isinstance(user_input, (str, bytes, bytearray)):
+        input_rows = enumerate(user_input)
+    else:
+        input_rows = ()
+
+    rows = []
+    for row_index, row_data in input_rows:
+        if not isinstance(row_data, Mapping):
+            continue
+        answers = {}
+        for name, value in row_data.items():
+            answer = dict(sub_questions.get(name, {}))
+            answer.update(name=name, user_input=value)
+            answers[name] = answer
+        rows.append({"index": row_index, "answers": answers})
+    return rows
+
+
+def prepare_questions_and_answers_for_saved_data(saved_dynamic_form_data) -> list[dict]:
+    """Prepare saved question answers for display, including group rows."""
+    if not isinstance(saved_dynamic_form_data, Mapping):
+        return []
+    answers = []
+    for question_name, saved_question in saved_dynamic_form_data.items():
+        if not question_name or not isinstance(saved_question, Mapping):
+            continue
+
+        has_answer = "user_input" in saved_question
+        answer = saved_question.get("user_input")
+        question = {key: value for key, value in saved_question.items() if key != "user_input"}
+        question["name"] = question_name
+
+        if question.get("type") == GROUP_TYPE_FIELD_KEY:
+            grp_question = dict(question)
+            if has_answer:
+                grp_question["user_input"] = answer
+            answer = prepare_questions_and_answers_for_group_rows_for_saved_data(grp_question)
+
+        answers.append(
+            {
+                "name": question_name,
+                "question": question,
+                "answer": answer,
+                "has_answer": has_answer,
+            }
+        )
+    return answers
+
+
+def apply_editable_fields(
+    questions: list[dict], editable_fields: list[str] | None, readonly_fields: list[str] | None = None
+) -> None:
+    editable_field_names = set(editable_fields) if editable_fields is not None else None
+    readonly_field_names = set(readonly_fields or [])
+    for question in questions:
+        question.pop("temporarily_readonly", None)
+        question_name = question["name"]
+
+        # regular questions: readonly if:
+        # - the question is in the readonly_fields list or
+        # - if we have editable_fields and the question is not in editable_fields
+        if question.get("type") != GROUP_TYPE_FIELD_KEY:
+            temporarily_readonly = question_name in readonly_field_names or (
+                editable_field_names is not None and question_name not in editable_field_names
+            )
+            if temporarily_readonly and question.get("readonly") is not True:
+                question["temporarily_readonly"] = True
+            continue
+
+        # group sub questions: readonly if:
+        # - the sub question is in the readonly_fields list or
+        # - the group itself is in the readonly_fields list or
+        # - we have editable_fields and the group is not in editable_fields and the sub question is not either
+        sub_questions = question.get("questions", [])
+        group_is_readonly = question_name in readonly_field_names
+        group_is_editable = editable_field_names is not None and question_name in editable_field_names
+        has_editable_sub_questions = editable_field_names is not None and any(
+            sub_question["name"] in editable_field_names for sub_question in sub_questions
+        )
+        for sub_question in sub_questions:
+            sub_question.pop("temporarily_readonly", None)
+            sub_question_name = sub_question["name"]
+            temporarily_readonly = False
+            if group_is_readonly or sub_question_name in readonly_field_names:
+                temporarily_readonly = True
+            elif editable_field_names is not None:
+                editable_by_allow_list = sub_question_name in editable_field_names or (
+                    group_is_editable and not has_editable_sub_questions
+                )
+                temporarily_readonly = not editable_by_allow_list
+            if temporarily_readonly and sub_question.get("readonly") is not True:
+                sub_question["temporarily_readonly"] = True
 
 
 class PostUsageQuestion:
@@ -48,7 +158,7 @@ class PostUsageQuestion:
         self.max_width = self._init_property("max-width")
         self.maxlength = self._init_property("maxlength")
         self.placeholder = self._init_property("placeholder")
-        self.prefix = self._init_property("prefix")
+        self.prefix: str | None = self._init_property("prefix")
         self.suffix = self._init_property("suffix")
         self.pattern = self._init_property("pattern")
         self.min = self._init_property("min")
@@ -56,12 +166,15 @@ class PostUsageQuestion:
         self.precision = self._init_property("precision")
         self.step = self._init_property("step")
         self.rows = self._init_property("rows")
+        self.calendar = self._init_property("calendar", boolean=True)
         self.auto_resize = self._init_property("auto_resize", boolean=True)
         self.consumable = self._init_property("consumable")
         self.consumable_id = self._init_property("consumable_id")
         self.required = self._init_property("required", boolean=True)
         self.inline = self._init_property("inline", boolean=True)
-        self.readonly = self._init_property("readonly", boolean=True)
+        self.readonly = self._init_property("readonly", boolean=True) or self._init_property(
+            "temporarily_readonly", boolean=True
+        )
         self.show_formula_preview = self._init_property("show_formula_preview", boolean=True)
         # For backwards compatibility keep default choice
         self.default_value = (
@@ -69,8 +182,8 @@ class PostUsageQuestion:
             if self._init_property("default_value") is not None
             else self._init_property("default_choice")
         )
-        self.choices = self._init_property("choices")
-        self.labels = self._init_property("labels")
+        self.choices: Sequence = self._init_property("choices")
+        self.labels: Mapping | Sequence = self._init_property("labels")
         self.formula = self._init_property("formula")
         self.options = self._init_property("options")
         self.form_row = self._init_property("form_row")
@@ -89,7 +202,17 @@ class PostUsageQuestion:
         # Initial data always has precedence over the default value from the question definition
         return self.initial_data if self.initial_data is not None else self.default_value
 
-    def _init_property(self, prop: str, boolean: bool = False) -> Any:
+    def get_escaped_default_value(self) -> str:
+        # Initial data can come from user answers, so it always needs to be escaped when rendered in HTML.
+        # get_default_value has to stay unescaped since it is used for comparing choices and extracting data
+        default_value = self.get_default_value()
+        return escape(default_value) if default_value is not None else ""
+
+    @property
+    def is_required(self):
+        return self.required and not self.readonly
+
+    def _init_property(self, prop: str, boolean: bool = False):
         if boolean:
             return True if prop in self.properties and self.properties[prop] is True else False
         else:
@@ -136,7 +259,7 @@ class PostUsageQuestion:
             answered_question["user_input"] = user_input
         return answered_question
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         extracted = self.extract(request, index)
         return extracted["user_input"] if "user_input" in extracted else None
 
@@ -186,17 +309,20 @@ class PostUsageRadioQuestion(PostUsageQuestion):
         title = self.title_html or self.title
         max_width = f"max-width:{self.max_width}px" if self.max_width else ""
         result = f'<div class="form-group {extra_class}" style="{max_width}">'
-        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.required else ""}</label>'
+        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.is_required else ""}</label>'
+        disabled = "disabled" if self.readonly else ""
+        required = "required" if self.is_required else ""
         result += f"<div class='{'form-control-static' if self.inline else ''}'>"
         for index, choice in enumerate(self.choices):
             label = self.labels[index] if self.labels else choice
             result += f'<div class="radio{"-inline" if self.inline else ""}">'
-            required = "required" if self.required else ""
             is_default_choice = (
                 "checked" if self.get_default_value() is not None and self.get_default_value() == choice else ""
             )
-            result += f'<label><input type="radio" name="{self.form_name}" value="{choice}" {required} {is_default_choice}>{label}</label>'
+            result += f'<label><input type="radio" name="{self.form_name}" value="{choice}" {required} {disabled} {is_default_choice}>{label}</label>'
             result += "</div>"
+            if self.readonly and is_default_choice:
+                result += f'<input type="hidden" name="{self.form_name}" value="{choice}">'
         result += "</div>"
         result += "</div>"
         return result
@@ -212,14 +338,20 @@ class PostUsageCheckboxQuestion(PostUsageQuestion):
     def render_element(self, virtual_inputs: bool, item, dynamic_field_name: str, extra_class="") -> str:
         title = self.title_html or self.title
         max_width = f"max-width:{self.max_width}px" if self.max_width else ""
-        result = f'<div class="form-group {extra_class}" style="{max_width}>'
-        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.required else ""}</label>'
-        result += f'<input aria-label="hidden field used for required answer" id="required_{self.form_name}" type="checkbox" value="" style="opacity: 0;height: 1px;width: 1px;" {"required" if self.required else ""} {"checked" if self.get_default_value() else ""}/>'
+        result = f'<div class="form-group {extra_class}" style="{max_width}">'
+        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.is_required else ""}</label>'
+        if self.is_required:
+            result += (
+                f'<input aria-label="hidden field used for required answer" id="required_{self.form_name}" '
+                f'type="checkbox" value="" style="opacity: 0;height: 1px;width: 1px;" required '
+                f'{"checked" if self.get_default_value() else ""}/>'
+            )
         result += f"<div class='{'form-control-static' if self.inline else ''}'>"
         for index, choice in enumerate(self.choices):
             label = self.labels[index] if self.labels else choice
             result += f'<div class="checkbox{"-inline" if self.inline else ""}">'
-            required = f"""onclick="checkbox_required('{self.form_name}')" """ if self.required else ""
+            onclick = f"""onclick="checkbox_required('{self.form_name}')" """ if self.is_required else ""
+            disabled = "disabled" if self.readonly else ""
             is_default_choice = (
                 "checked"
                 if self.get_default_value() is not None
@@ -230,8 +362,10 @@ class PostUsageCheckboxQuestion(PostUsageQuestion):
                 )
                 else ""
             )
-            result += f'<label><input type="checkbox" name="{self.form_name}" value="{choice}" {required} {is_default_choice}>{label}</label>'
+            result += f'<label><input type="checkbox" name="{self.form_name}" value="{choice}" {onclick} {disabled} {is_default_choice}>{label}</label>'
             result += "</div>"
+            if self.readonly and is_default_choice:
+                result += f'<input type="hidden" name="{self.form_name}" value="{choice}">'
         result += "</div>"
         result += "</div>"
         return result
@@ -266,9 +400,10 @@ class PostUsageDropdownQuestion(PostUsageQuestion):
         title = self.title_html or self.title
         max_width = f"max-width:{self.max_width}px" if self.max_width else ""
         result = f'<div class="form-group {extra_class}" style="{max_width}">'
-        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.required else ""}</label>'
-        required = "required" if self.required else ""
-        result += f'<select name="{self.form_name}" {required} class="form-control">'
+        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.is_required else ""}</label>'
+        required = "required" if self.is_required else ""
+        disabled = "disabled" if self.readonly else ""
+        result += f'<select name="{self.form_name}" {required} {disabled} class="form-control">'
         blank_disabled = 'disabled="disabled"' if required else ""
         placeholder = self.placeholder if self.placeholder else "Select an option"
         result += f'<option {blank_disabled} selected="selected" value="">{placeholder}</option>'
@@ -292,6 +427,8 @@ class PostUsageDropdownQuestion(PostUsageQuestion):
                 result += self._render_choice_option(choice, label)
                 index += 1
         result += "</select>"
+        if self.readonly and self.get_default_value() in self.choices:
+            result += f'<input type="hidden" name="{self.form_name}" value="{self.get_escaped_default_value()}">'
         if self.help:
             result += f'<div style="font-size:smaller;color:#999;">{self.help}</div>'
         result += "</div>"
@@ -311,17 +448,17 @@ class PostUsageTextFieldQuestion(PostUsageQuestion):
         title = self.title_html or self.title
         max_width = f"max-width:{self.max_width}px" if self.max_width else ""
         result = f'<div class="form-group {extra_class}" style="{max_width}">'
-        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.required else ""}</label>'
+        result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}{self.required_span if self.is_required else ""}</label>'
         input_group_required = True if self.prefix or self.suffix else False
         if input_group_required:
             result += '<div class="input-group">'
         if self.prefix:
             result += f'<span class="input-group-addon">{self.prefix}</span>'
         readonly = "readonly" if self.readonly else ""
-        required = "required" if self.required and not self.readonly else ""
+        required = "required" if self.is_required else ""
         pattern = f'pattern="{self.pattern}"' if self.pattern else ""
         placeholder = f'placeholder="{self.placeholder}"' if self.placeholder else ""
-        default_value = f'value="{self.get_default_value()}"' if self.get_default_value() is not None else ""
+        default_value = f'value="{self.get_escaped_default_value()}"' if self.get_default_value() is not None else ""
         result += self.render_input(readonly, required, pattern, placeholder, default_value)
         if self.suffix:
             result += f'<span class="input-group-addon">{self.suffix}</span>'
@@ -358,7 +495,7 @@ class PostUsageTextAreaFieldQuestion(PostUsageTextFieldQuestion):
         rows = f'rows="{str(self.rows)}"' if self.rows else ""
         rows_parameter = f", {str(self.rows)}" if self.rows else ""
         on_input = f'oninput="auto_size_textarea(this{rows_parameter});"' if self.auto_resize else ""
-        return f'<textarea {on_input} class="form-control" id="{self.form_name}" name="{self.form_name}" {rows} {placeholder} {required} {readonly} style="height:inherit" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">{self.get_default_value() or ""}</textarea>'
+        return f'<textarea {on_input} class="form-control" id="{self.form_name}" name="{self.form_name}" {rows} {placeholder} {required} {readonly} style="height:inherit" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">{self.get_escaped_default_value()}</textarea>'
 
     def render_script(self, virtual_inputs: bool, item, dynamic_field_name: str) -> str:
         super_script = super().render_script(virtual_inputs, item, dynamic_field_name)
@@ -396,7 +533,7 @@ class PostUsageNumberFieldQuestion(PostUsageTextFieldQuestion):
             result += ")"
         return result
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         value = super().extract_for_formula(request, index)
         return int(value) if value is not None else None
 
@@ -414,7 +551,7 @@ class PostUsageFloatFieldQuestion(PostUsageTextFieldQuestion):
             return f"<script>$('#{self.form_name}').numpad({{'readonly': false, 'hidePlusMinusButton': true, 'hideDecimalButton': false}});</script>"
         return super().render_script(virtual_inputs, item, dynamic_field_name)
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         value = super().extract_for_formula(request, index)
         return float(value) if value is not None else None
 
@@ -438,7 +575,7 @@ class PostUsageFormulaQuestion(PostUsageQuestion):
             formula_url = f'data-formula-url="{reverse("formula_preview", args=[ContentType.objects.get_for_model(item).id, item.id, dynamic_field_name, self.name])}"'
             result += f'<div class="form-group {extra_class}" style="{max_width}">'
             result += f'<label for="{self.form_name}" style="white-space: pre-wrap">{title}</label>'
-            result += f'<input type="text" {formula_url} disabled class="form-control formula-input-preview" value="{self.get_default_value() if self.get_default_value() is not None else ""}">'
+            result += f'<input type="text" {formula_url} disabled class="form-control formula-input-preview" value="{self.get_escaped_default_value()}">'
             result += "</div>"
         return result
 
@@ -485,7 +622,7 @@ class PostUsageFormulaQuestion(PostUsageQuestion):
             answered_question["user_input"] = str(value)
         return answered_question
 
-    def extract_for_formula(self, request, index=None) -> Any:
+    def extract_for_formula(self, request, index=None):
         formula_variables = get_expression_variables(self.formula)
         # we need to substitute variables with their real form name
         # i.e. name="test Variable" becomes "df_test_variable" in the form
@@ -558,6 +695,8 @@ class PostUsageGroupQuestion(PostUsageQuestion):
 
     def __init__(self, properties: dict, index: int | None = None, initial_data=None):
         super().__init__(properties, index, initial_data)
+        self.editable_fields = None
+        self.readonly_fields = None
         self.max_number = self._init_property("max_number")
         # we need a safe group name to use in js function and variable names
         self.group_name = slugify_underscore(self.name)
@@ -572,11 +711,24 @@ class PostUsageGroupQuestion(PostUsageQuestion):
             for sub_question in self.sub_questions:
                 sub_question.initial_data = initial_data.get(sub_question.initial_name, None)
 
+    @property
+    def has_editable_sub_questions(self):
+        return any(
+            not sub_question.readonly and not isinstance(sub_question, PostUsageFormulaQuestion)
+            for sub_question in self.sub_questions
+        )
+
     def validate(self):
         super().validate()
+        if self.calendar:
+            raise Exception(f"Calendar cannot be enabled on group question '{self.name}'")
         self.validate_property_exists("questions")
         self.validate_property_exists("max_number")
         for sub_question in self.sub_questions:
+            if sub_question.calendar:
+                raise Exception(
+                    f"Calendar cannot be enabled on sub-question '{sub_question.name}' in group '{self.name}'"
+                )
             if isinstance(sub_question, PostUsageRadioReportProblemQuestion):
                 raise Exception(f"{sub_question.question_type} cannot be used inside a group question")
             sub_question.validate()
@@ -598,7 +750,7 @@ class PostUsageGroupQuestion(PostUsageQuestion):
             result += self.render_group_question(virtual_inputs, item, dynamic_field_name)
             result += "</div>"
         result += "</div>"
-        if self.max_number > 1:
+        if self.max_number > 1 and self.has_editable_sub_questions:
             result += '<div class="form-group">'
             add_group_url = (
                 reverse(
@@ -607,6 +759,24 @@ class PostUsageGroupQuestion(PostUsageQuestion):
                 )
                 + f"?virtual_inputs={virtual_inputs}"
             )
+            sub_question_names = {sub_question.name for sub_question in self.sub_questions}
+            field_policy = {}
+            if self.editable_fields is not None:
+                relevant_editable_fields = [
+                    field_name
+                    for field_name in self.editable_fields
+                    if field_name == self.name or field_name in sub_question_names
+                ]
+                field_policy["editable_fields"] = dumps(relevant_editable_fields)
+            if self.readonly_fields is not None:
+                relevant_readonly_fields = [
+                    field_name
+                    for field_name in self.readonly_fields
+                    if field_name == self.name or field_name in sub_question_names
+                ]
+                field_policy["readonly_fields"] = dumps(relevant_readonly_fields)
+            if field_policy:
+                add_group_url += f"&{urlencode(field_policy)}"
             result += f'<button class="{self.group_name}_add_button" type="button" onclick="add_group_question(this, \'{self.group_name}\', {self.max_number}, \'{add_group_url}\')">{self.group_add_button_name}</button>'
             result += "</div>"
         result += "</div>"
@@ -616,7 +786,7 @@ class PostUsageGroupQuestion(PostUsageQuestion):
         result = ""
         result += f'<div class="{self.group_name}_question" data-group-index="{self.index or 0}" style="padding-top: 10px; padding-bottom: 10px; border-top: 1px solid lightgray">'
         result += render_grid_questions(self.sub_questions, item, field_name, virtual_inputs)
-        if self.index:
+        if self.index and self.has_editable_sub_questions:
             result += f'<button type="button" onclick="remove_group_question(this, \'{self.group_name}\', {self.max_number});">Remove</button>'
         return result
 
@@ -646,11 +816,25 @@ class PostUsageGroupQuestion(PostUsageQuestion):
 
 
 class DynamicForm:
-    def __init__(self, questions, initial_data: dict | None = None):
+    def __init__(
+        self,
+        questions,
+        initial_data: dict | None = None,
+        editable_fields: list[str] | None = None,
+        readonly_fields: list[str] | None = None,
+    ):
+        """Restrict question editing using optional allow- and deny-lists.
+
+        When editable_fields is provided, only the named questions are editable. readonly_fields always makes
+        the named questions readonly and takes precedence over editable_fields. For groups, listing the group
+        makes all its sub-questions editable unless individual sub-question names are listed; listing the group
+        in readonly_fields makes all sub-questions readonly.
+        """
         self.untreated_questions = []
         self.questions = []
         if questions:
             self.untreated_questions = loads(questions)
+            apply_editable_fields(self.untreated_questions, editable_fields, readonly_fields)
             self.questions: list[PostUsageQuestion] = PostUsageQuestion.load_questions(
                 self.untreated_questions, initial_data=initial_data
             )
@@ -660,6 +844,8 @@ class DynamicForm:
         for initialized_question in self.questions:
             initialized_question.all_questions = all_questions
             if isinstance(initialized_question, PostUsageGroupQuestion):
+                initialized_question.editable_fields = editable_fields
+                initialized_question.readonly_fields = readonly_fields
                 for sub_question in initialized_question.sub_questions:
                     sub_question.all_questions = all_questions
 
@@ -791,18 +977,63 @@ class DynamicForm:
         required_unanswered_questions = []
         user_input = results[question.name].get("user_input")
         user_input = user_input.strip() if user_input and isinstance(user_input, str) else user_input
-        if not isinstance(question, PostUsageGroupQuestion) and question.required and not user_input:
+        if not isinstance(question, PostUsageGroupQuestion) and question.is_required and not user_input:
             results[question.name]["user_input"] = ""
             required_unanswered_questions.append(question)
         elif isinstance(question, PostUsageGroupQuestion):
             blank_user_input = {"0": {}}
             for sub_question in question.sub_questions:
-                if sub_question.required and (not user_input or not user_input.get("0", {}).get(sub_question.name)):
+                if sub_question.is_required and (not user_input or not user_input.get("0", {}).get(sub_question.name)):
                     blank_user_input["0"][sub_question.name] = ""
                     required_unanswered_questions.append(sub_question)
             if required_unanswered_questions:
                 results[question.name]["user_input"] = blank_user_input
         return required_unanswered_questions
+
+    def extract_with_initial_data(self, initial_data: dict | str) -> str:
+        # Simulate submitting the prefilled form so normal extraction can build run data (as the web browser does).
+        dynamic_form = DynamicForm(dumps(self.untreated_questions), initial_data=initial_data)
+        request = EmptyHttpRequest()
+        request.POST = QueryDict(mutable=True)
+        for question in dynamic_form.questions:
+            if isinstance(question, PostUsageGroupQuestion):
+                # Group fields use each row's answers; later rows have indexed field names.
+                group_rows = question.initial_data or [{}]
+                for index, row in enumerate(group_rows):
+                    row = row if isinstance(row, dict) else {}
+                    for sub_question in question.sub_questions:
+                        sub_question.initial_data = row.get(sub_question.initial_name)
+                        self._add_initial_value_to_request(request, sub_question, index)
+            else:
+                self._add_initial_value_to_request(request, question)
+        return dynamic_form.extract(request)
+
+    @staticmethod
+    def _add_initial_value_to_request(request, question: PostUsageQuestion, index=None):
+        # Use the same initial value or default that would populate the rendered question.
+        form_name = f"{question.form_name}_{index}" if index else question.form_name
+        value = question.get_default_value()
+        if isinstance(question, PostUsageFormulaQuestion):
+            # Extraction recalculates formulas instead of trusting an old initial value.
+            request.POST[form_name] = ""
+        elif isinstance(question, PostUsageCheckboxQuestion):
+            # Like a browser, submit only checked choices; omit unchecked checkboxes.
+            selected_values = [
+                choice
+                for choice in question.choices or []
+                if value == choice or isinstance(value, list) and choice in value
+            ]
+            if selected_values:
+                request.POST.setlist(form_name, selected_values)
+        else:
+            # Only choice controls reject values that are no longer among their choices.
+            if (
+                isinstance(question, (PostUsageRadioQuestion, PostUsageDropdownQuestion))
+                and question.choices
+                and value not in question.choices
+            ):
+                value = None
+            request.POST[form_name] = str(value) if value is not None else ""
 
     def filter_questions(self, function: Callable[[PostUsageQuestion], bool]) -> list[PostUsageQuestion]:
         results = []
@@ -870,7 +1101,7 @@ class DynamicForm:
 
     def _report_problems(self, usage_event: UsageEvent, run_data_json: dict, request):
         for question in self.questions:
-            input_data = run_data_json[question.name] if question.name in run_data_json else None
+            input_data = run_data_json.get(question.name) or {}
             if isinstance(question, PostUsageRadioReportProblemQuestion):
                 if "user_input" in input_data and input_data["user_input"] == "true":
                     from NEMO.views.tasks import save_task
@@ -894,29 +1125,45 @@ class DynamicForm:
 class MultiDynamicForms:
     def __init__(
         self,
-        items: QuerySetType[ToolUsageQuestions],
+        items: Iterable,
         dynamic_field_name: str = "questions",
         initial_data: dict | None = None,
+        editable_fields: list[str] | None = None,
+        readonly_fields: list[str] | None = None,
     ):
         self.items = items
         self.dynamic_field_name = dynamic_field_name
         self.initial_data = initial_data
+        self.editable_fields = editable_fields
+        self.readonly_fields = readonly_fields
         forms_json = []
         for item in self.items:
             forms_json.extend(loads(getattr(item, self.dynamic_field_name)))
         self.merged_json_questions = dumps(forms_json) if len(forms_json) else ""
-        self.merged_dynamic_forms = DynamicForm(self.merged_json_questions) if len(forms_json) else None
+        self.merged_dynamic_forms = (
+            DynamicForm(
+                self.merged_json_questions,
+                self.initial_data,
+                self.editable_fields,
+                self.readonly_fields,
+            )
+            if len(forms_json)
+            else None
+        )
 
     def render(self, virtual_inputs: bool = False) -> str:
         rendered_forms = ""
         for item in self.items:
-            rendered_forms += DynamicForm(getattr(item, self.dynamic_field_name), self.initial_data).render(
-                item, self.dynamic_field_name, virtual_inputs
-            )
+            rendered_forms += DynamicForm(
+                getattr(item, self.dynamic_field_name), self.initial_data, self.editable_fields, self.readonly_fields
+            ).render(item, self.dynamic_field_name, virtual_inputs)
         return mark_safe(rendered_forms)
 
     def extract(self, request):
         return self.merged_dynamic_forms.extract(request) if self.merged_dynamic_forms else ""
+
+    def extract_with_initial_data(self, initial_data: dict | str) -> str:
+        return self.merged_dynamic_forms.extract_with_initial_data(initial_data) if self.merged_dynamic_forms else ""
 
     def process_run_data(self, usage_event: UsageEvent, run_data: str, request=None):
         if run_data:
@@ -955,7 +1202,11 @@ def render_group_questions(request, item, field_name: str, group_name: str) -> s
     virtual_inputs = bool(strtobool((request.GET["virtual_inputs"])))
     dynamic_field: str | None = getattr(item, field_name, None)
     if dynamic_field:
-        for question in PostUsageQuestion.load_questions(loads(dynamic_field), question_index):
+        questions = loads(dynamic_field)
+        editable_fields = loads(request.GET["editable_fields"]) if "editable_fields" in request.GET else None
+        readonly_fields = loads(request.GET["readonly_fields"]) if "readonly_fields" in request.GET else None
+        apply_editable_fields(questions, editable_fields, readonly_fields)
+        for question in PostUsageQuestion.load_questions(questions, question_index):
             if isinstance(question, PostUsageGroupQuestion) and question.group_name == group_name:
                 return question.render_group_question(virtual_inputs, item, field_name)
     return ""
@@ -1025,7 +1276,7 @@ def withdraw_consumable_for_question(question, input_data, customer, merchant, p
 def get_counter_value_for_question(question, input_data, counter_question):
     additional_value = 0
     if isinstance(question, (PostUsageNumberFieldQuestion, PostUsageFloatFieldQuestion)):
-        if question.name == counter_question and "user_input" in input_data and input_data["user_input"]:
+        if question.name == counter_question and input_data and input_data.get("user_input"):
             if isinstance(input_data["user_input"], dict):
                 for user_input in input_data["user_input"].values():
                     if question.name in user_input and user_input[question.name]:
@@ -1122,7 +1373,7 @@ def get_js_event_data(item, dynamic_field_name: str, extra_data=None) -> str:
 
 def find_input_value_for_field(user_data: str | dict | None, question_name) -> str | None:
     try:
-        user_data_json: dict = loads(user_data) if isinstance(user_data, str) and user_data else user_data
+        user_data_json: dict | None = loads(user_data) if isinstance(user_data, str) and user_data else user_data
         if user_data_json:
             for field_name, data in user_data_json.items():
                 if "user_input" in data:
@@ -1193,21 +1444,28 @@ class PostUsageRatingQuestion(PostUsageQuestion):
         if self.max_rating < 1:
             raise Exception("Rating question 'max_rating' must be at least 1")
 
+    def get_initial_rating(self) -> int:
+        # Initial data can come from user answers, so ignore anything that is not a valid number
+        return quiet_int(self.get_default_value(), 0)
+
     def render_element(self, virtual_inputs: bool, item, dynamic_field_name: str, extra_class="") -> str:
         title = self.title_html or self.title
         max_width = f"max-width:{self.max_width}px" if self.max_width else ""
-        default_value = self.get_default_value()
-        required = "required" if self.required else ""
-        initial_value = int(default_value) if default_value is not None else 0
+        initial_value = self.get_initial_rating()
+        required = "required" if self.is_required else ""
+        readonly = "readonly" if self.readonly else ""
+        cursor = "default" if self.readonly else "pointer"
         result = f'<div class="form-group {extra_class}" style="{max_width}">'
-        result += f'<label style="white-space: pre-wrap">{title}{self.required_span if self.required else ""}</label>'
+        result += (
+            f'<label style="white-space: pre-wrap">{title}{self.required_span if self.is_required else ""}</label>'
+        )
         # Invisible number input for form submission and HTML5 required validation
         result += (
             f'<input aria-label="rating value" type="number" id="{self.form_name}" name="{self.form_name}" '
-            f'min="1" max="{self.max_rating}" style="opacity:0;height:1px;width:1px;" {required} '
-            f'tabindex="-1" value="{default_value or ""}">'
+            f'min="1" max="{self.max_rating}" style="opacity:0;height:1px;width:1px;" {required} {readonly} '
+            f'tabindex="-1" value="{initial_value or ""}">'
         )
-        result += f'<div class="dynamic-form-rating" id="{self.form_name}_stars" style="font-size:1.5em;line-height:1.5;cursor:pointer;">'
+        result += f'<div class="dynamic-form-rating" id="{self.form_name}_stars" style="font-size:1.5em;line-height:1.5;cursor:{cursor};">'
         for i in range(1, self.max_rating + 1):
             color = self.color if i <= initial_value else self.empty_color
             result += f'<span class="dynamic-form-rating-star" data-value="{i}" style="color:{color};padding:2px;">{self.symbol}</span>'
@@ -1218,8 +1476,9 @@ class PostUsageRatingQuestion(PostUsageQuestion):
         return result
 
     def render_script(self, virtual_inputs: bool, item, dynamic_field_name: str) -> str:
-        default_value = self.get_default_value()
-        initial_value = int(default_value) if default_value is not None else 0
+        if self.readonly:
+            return ""
+        initial_value = self.get_initial_rating()
         return f"""<script>(function() {{
     var stars = $('#{self.form_name}_stars .dynamic-form-rating-star');
     var input = $('#{self.form_name}');

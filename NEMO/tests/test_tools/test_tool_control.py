@@ -1,4 +1,7 @@
+import csv
+import json
 from datetime import timedelta
+from io import StringIO
 from unittest.mock import Mock, patch
 
 from django.http import HttpResponse
@@ -9,7 +12,9 @@ from django.utils import timezone
 from NEMO.exceptions import RequiredUnansweredQuestionsException
 from NEMO.models import Account, Area, AreaAccessRecord, Customization, Project, StaffCharge, Tool, UsageEvent, User
 from NEMO.tests.test_utilities import NEMOTestCaseMixin
+from NEMO.utilities import BasicDisplayTable
 from NEMO.views.customization import CustomizationBase
+from NEMO.views.tool_control import format_usage_data
 
 
 class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
@@ -201,6 +206,28 @@ class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
         self.assertEqual(area_record.project, self.project)
         self.assertIsNone(area_record.end)
 
+    def test_staff_use_for_other_with_staff_charge_and_area_time_user_already_in_area(self):
+        """Staff uses the tool on behalf of another user who is already in the area: ignore area access time."""
+        tool, area = self._enable_tool_with_area()
+        user_area_record = AreaAccessRecord.objects.create(customer=self.user, area=area, project=self.project)
+        self.login_as(self.staff)
+        response = self.client.post(self._enable_tool_url(tool, self.user, self.project, True), follow=True)
+        self.assertEqual(response.status_code, 200, response.content.decode())
+
+        event = UsageEvent.objects.get(tool=tool)
+        self.assertIsNotNone(event.staff_charge)
+        self.assertFalse(event.remote_work)
+        self.assertFalse(event.training)
+
+        staff_charge = event.staff_charge
+        self.assertEqual(staff_charge.customer, self.user)
+        self.assertEqual(staff_charge.project, self.project)
+
+        # No new area access record created for the staff charge
+        self.assertFalse(AreaAccessRecord.objects.filter(staff_charge=staff_charge).exists())
+        self.assertEqual(AreaAccessRecord.objects.count(), 1)
+        self.assertEqual(AreaAccessRecord.objects.first(), user_area_record)
+
     # --- Scenario 5: Staff using tool for a remote project (no staff charge) ---
 
     def test_remote_project_no_staff_charge(self):
@@ -268,6 +295,32 @@ class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
         self.assertEqual(area_record.project, self.project)
         self.assertIsNone(area_record.end)
 
+    def test_remote_project_with_staff_charge_and_area_time_user_already_in_area(self):
+        """Staff uses the tool for a remote project when user is already in the area: ignore area access time."""
+        tool, area = self._enable_tool_with_area()
+        user_area_record = AreaAccessRecord.objects.create(customer=self.user, area=area, project=self.project)
+        self.login_as(self.staff)
+        response = self.client.post(
+            self._enable_tool_url(tool, self.user, self.project, True),
+            {"remote_work": "true"},
+            follow=True,
+        )
+        self.assertEqual(response.status_code, 200, response.content.decode())
+
+        event = UsageEvent.objects.get(tool=tool)
+        self.assertTrue(event.remote_work)
+        self.assertIsNotNone(event.staff_charge)
+        self.assertFalse(event.training)
+
+        staff_charge = event.staff_charge
+        self.assertEqual(staff_charge.customer, self.user)
+        self.assertEqual(staff_charge.project, self.project)
+
+        # No new area access record created for the staff charge
+        self.assertFalse(AreaAccessRecord.objects.filter(staff_charge=staff_charge).exists())
+        self.assertEqual(AreaAccessRecord.objects.count(), 1)
+        self.assertEqual(AreaAccessRecord.objects.first(), user_area_record)
+
     # --- Scenario 8: Staff member uses tool for their own training ---
 
     def test_training_for_self(self):
@@ -330,3 +383,176 @@ class ToolControlTestCase(NEMOTestCaseMixin, TestCase):
         csv_response = self.client.post(url, {"csv": "all", "show_project_info": "true"})
         self.assertEqual(csv_response.status_code, 200)
         self.assertEqual(csv_response["Content-Type"], "text/csv")
+
+    def test_format_usage_data_uses_shared_group_answers(self):
+        now = timezone.now()
+        usage_event = UsageEvent.objects.create(
+            user=self.user,
+            operator=self.staff,
+            project=self.project,
+            tool=self.tool,
+            start=now - timedelta(hours=1),
+            end=now,
+        )
+        run_data = json.dumps(
+            {
+                "items": {
+                    "type": "group",
+                    "title": "Items",
+                    "questions": [{"name": "quantity", "title": "Quantity", "suffix": "kg"}],
+                    "user_input": {"0": {"quantity": "2"}, "1": {"quantity": "3"}},
+                },
+                "tags": {"type": "checkbox", "title": "Tags", "suffix": "items", "user_input": ["one", "two"]},
+                "private": {"type": "textbox", "title": "Private", "readonly": True, "user_input": "hidden"},
+            }
+        )
+
+        table = BasicDisplayTable()
+        format_usage_data(table, usage_event, run_data, "", "")
+
+        self.assertIn(("quantity", "Quantity"), table.headers)
+        self.assertIn(("tags", "Tags"), table.headers)
+        self.assertNotIn(("private", "Private"), table.headers)
+        self.assertEqual(table.rows[0]["quantity"], "3 kg")
+        self.assertEqual(table.rows[-1]["quantity"], "2 kg")
+        self.assertEqual(table.rows[-1]["tags"], "one, two items")
+        self.assertNotIn("private", table.rows[-1])
+
+        csv_table = BasicDisplayTable()
+        format_usage_data(csv_table, usage_event, run_data, "", "all")
+        self.assertEqual(csv_table.rows[0]["quantity"], "3")
+        self.assertEqual(csv_table.rows[-1]["quantity"], "2")
+
+
+class UsageDataHistoryPrivacyTestCase(NEMOTestCaseMixin, TestCase):
+    def setUp(self):
+        self.addCleanup(CustomizationBase.invalidate_cache)
+        CustomizationBase.invalidate_cache()
+        account = Account.objects.create(name="Privacy Account")
+        self.project = Project.objects.create(name="Private Project", account=account)
+        self.tool = Tool.objects.create(name="History Tool", _category="category", _operational=True)
+        self.viewer = User.objects.create(
+            username="viewer", first_name="History", last_name="Viewer", training_required=False
+        )
+        self.owner = User.objects.create(username="owner", first_name="Event", last_name="Owner")
+        self.staff = User.objects.create(
+            username="history_staff", first_name="History", last_name="Staff", is_staff=True
+        )
+        now = timezone.now()
+        UsageEvent.objects.create(
+            user=self.owner,
+            operator=self.staff,
+            project=self.project,
+            tool=self.tool,
+            start=now - timedelta(hours=1),
+            end=now,
+            pre_run_data=json.dumps({"pre": {"title": "Pre answer", "type": "text", "user_input": "pre-secret"}}),
+            run_data=json.dumps({"post": {"title": "Post answer", "type": "text", "user_input": "post-secret"}}),
+        )
+        self.url = reverse("usage_data_history", kwargs={"tool_id": self.tool.id})
+
+    def set_privacy(self, history, project):
+        for name, enabled in (
+            ("tool_control_hide_data_history_users", history),
+            ("project_hide_project_info", project),
+        ):
+            Customization.objects.update_or_create(name=name, defaults={"value": "enabled" if enabled else ""})
+        CustomizationBase.invalidate_cache()
+
+    def test_hidden_history_rejects_direct_posts_for_nonstaff(self):
+        self.set_privacy(history=True, project=False)
+        self.login_as(self.viewer)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true", "data_history_user_id": self.owner.id}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotContains(response, "Event Owner", status_code=403)
+                self.assertNotContains(response, "pre-secret", status_code=403)
+                self.assertNotContains(response, "post-secret", status_code=403)
+
+    def test_project_visibility_for_direct_posts_and_csv(self):
+        for hidden, actor, visible in (
+            (False, "viewer", True),
+            (True, "viewer", False),
+            (True, "staff", True),
+        ):
+            self.set_privacy(history=False, project=hidden)
+            self.login_as(getattr(self, actor))
+            for export in (None, "all", "pre", "run"):
+                with self.subTest(hidden=hidden, actor=actor, export=export):
+                    data = {"show_project_info": "true"}
+                    if export:
+                        data["csv"] = export
+                    response = self.client.post(self.url, data)
+                    self.assertEqual(response.status_code, 200)
+                    content = response.content.decode()
+                    self.assertIn("Event Owner", content)
+                    if export:
+                        rows = list(csv.reader(StringIO(content)))
+                        self.assertEqual(len(rows), 2)
+                        self.assertEqual("Project" in rows[0], visible)
+                    self.assertEqual(self.project.name in content, visible)
+
+    def test_staff_can_access_hidden_history_with_project_info(self):
+        self.set_privacy(history=True, project=True)
+        self.login_as(self.staff)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true"}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Event Owner")
+                self.assertContains(response, self.project.name)
+                if export:
+                    rows = list(csv.reader(StringIO(response.content.decode())))
+                    self.assertEqual(len(rows), 2)
+                    self.assertIn("Project", rows[0])
+
+    def test_tool_staff_without_global_staff_role_can_access_hidden_history_with_project_info(self):
+        self.set_privacy(history=True, project=True)
+        self.tool._staff.add(self.viewer)
+        self.login_as(self.viewer)
+        for export in (None, "all", "pre", "run"):
+            with self.subTest(export=export):
+                data = {"show_project_info": "true"}
+                if export:
+                    data["csv"] = export
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Event Owner")
+                self.assertContains(response, self.project.name)
+                if export:
+                    rows = list(csv.reader(StringIO(response.content.decode())))
+                    self.assertEqual(len(rows), 2)
+                    self.assertIn("Project", rows[0])
+
+    def test_hidden_history_tab_is_visible_to_tool_staff_only(self):
+        self.set_privacy(history=True, project=False)
+        self.tool._staff.add(self.viewer)
+        url = reverse("tool_status", kwargs={"tool_id": self.tool.id})
+
+        self.login_as(self.viewer)
+        response = self.client.get(url)
+        self.assertContains(response, "Run Data History")
+
+        self.login_as(self.owner)
+        response = self.client.get(url)
+        self.assertNotContains(response, "Run Data History")
+
+    def test_project_info_is_omitted_when_not_requested(self):
+        self.set_privacy(history=False, project=False)
+        for actor in (self.viewer, self.staff):
+            self.login_as(actor)
+            for export in (None, "all", "pre", "run"):
+                with self.subTest(actor=actor.username, export=export):
+                    response = self.client.post(self.url, {"csv": export} if export else {})
+                    self.assertContains(response, "Event Owner")
+                    self.assertNotContains(response, self.project.name)
+                    if export:
+                        rows = list(csv.reader(StringIO(response.content.decode())))
+                        self.assertNotIn("Project", rows[0])

@@ -1,27 +1,15 @@
-from socket import gethostbyname_ex, gaierror
-from socket import error as socket_error
-from _ssl import CERT_REQUIRED, PROTOCOL_TLSv1_2
 from getpass import getpass
 from os import remove
+from socket import error as socket_error
+from socket import gaierror, gethostbyname_ex
+from ssl import CERT_REQUIRED, PROTOCOL_TLS_CLIENT
 from ssl import get_server_certificate
 from subprocess import run
 from sys import argv
 from textwrap import dedent
 
-from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
-from cryptography.hazmat.primitives.hashes import SHA256
-from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
-from cryptography.x509 import (
-    NameAttribute,
-    NameOID,
-    DNSName,
-    CertificateSigningRequestBuilder,
-    Name,
-    SubjectAlternativeName,
-)
 from django.utils.crypto import get_random_string
-from ldap3 import Tls, Server, Connection, AUTO_BIND_TLS_BEFORE_BIND, SIMPLE
+from ldap3 import AUTO_BIND_TLS_BEFORE_BIND, Connection, SIMPLE, Server, Tls
 from ldap3.core.exceptions import LDAPBindError, LDAPExceptionError
 
 
@@ -33,8 +21,6 @@ def entry_point():
         query_public_key()
     elif request == "test_ldap_authentication":
         test_ldap_authentication()
-    elif request == "generate_tls_keys":
-        generate_tls_keys()
     elif request == "install_systemd_service":
         install_systemd_service()
     elif request == "uninstall_systemd_service":
@@ -59,11 +45,6 @@ def entry_point():
 					Opens an encrypted connection (using only TLS 1.2) to an LDAP directory (such as Active Directory)
 					and tests authentication. You will be prompted for the hostname of the authentication server,
 					the domain name, a username, password, and public TLS key.
-				
-				generate_tls_keys -
-					Generates an RSA 4096 bit private key and certificate signing request. These can be used
-					to obtain a public key, enabling TLS encryption for your NEMO users. This keeps communication
-					between a user's web browser and the NEMO server secure.
 				
 				install_systemd_service -
 					Installs NEMO as a service with Systemd (by creating a file /etc/systemd/system/nemo.service).
@@ -107,7 +88,7 @@ def query_public_key():
     print("Port 636 is commonly used for secure LDAP.")
     print("Port 443 is commonly used for secure HTTP.")
     name = input("DNS name or IP address = ")
-    port = input("Port = ")
+    port = int(input("Port = "))
 
     try:
         ip_addresses = gethostbyname_ex(name)[2]
@@ -139,14 +120,14 @@ def query_public_key():
 
 
 def test_ldap_authentication():
-    """Opens an encrypted connection (using only TLS 1.2) to an LDAP directory (such as Active Directory) and tests authentication"""
+    """Opens an encrypted connection (using TLS 1.2 or newer) to an LDAP directory (such as Active Directory) and tests authentication"""
     name = input("DNS name or IP address = ")
     domain = input("Domain = ")
     username = input("Username = ")
     password = getpass("Password = ")
     certificate = input("Path to public key certificate = ")
     try:
-        t = Tls(validate=CERT_REQUIRED, version=PROTOCOL_TLSv1_2, ca_certs_file=certificate)
+        t = Tls(validate=CERT_REQUIRED, version=PROTOCOL_TLS_CLIENT, ca_certs_file=certificate)
         s = Server(name, port=636, use_ssl=True, tls=t)
         c = Connection(
             s,
@@ -163,64 +144,6 @@ def test_ldap_authentication():
     except LDAPExceptionError as error:
         print("A problem was encountered during authentication:\n")
         print(error)
-
-
-def generate_tls_keys():
-    """Creates a TLS private key (RSA, 4096 bits, PEM format) and certificate signing request (CSR)."""
-
-    # Query the user for CSR attributes
-    country = input("Country: ")
-    state = input("State or province: ")
-    locality = input("Locality: ")
-    organization = input("Organization: ")
-    organizational_unit = input("Organizational unit: ")
-    email = input("Email: ")
-    common_name = input("Common name: ")
-
-    print("Enter any subject alternative names (SANs) you wish to attach to the certificate. Leave blank to continue.")
-    sans = []
-    while True:
-        san = input("Subject alternative name: ")
-        if san == "":
-            break
-        sans.append(DNSName(san))
-
-    # Make sure we can open the output files first
-    private_key_file = open("private.key", "wb")
-    csr_file = open("certificate_signing_request", "wb")
-
-    # Generate the private key
-    key = generate_private_key(public_exponent=65537, key_size=4096, backend=default_backend())
-
-    attributes = [
-        NameAttribute(NameOID.COUNTRY_NAME, country),
-        NameAttribute(NameOID.STATE_OR_PROVINCE_NAME, state),
-        NameAttribute(NameOID.LOCALITY_NAME, locality),
-        NameAttribute(NameOID.ORGANIZATION_NAME, organization),
-        NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, organizational_unit),
-        NameAttribute(NameOID.EMAIL_ADDRESS, email),
-        NameAttribute(NameOID.COMMON_NAME, common_name),
-    ]
-
-    # Generate the CSR and sign it with the private key
-    csr = CertificateSigningRequestBuilder().subject_name(Name(attributes))
-    if sans:
-        csr = csr.add_extension(SubjectAlternativeName(sans), critical=False)
-    csr = csr.sign(key, SHA256(), default_backend())
-
-    # Write the private key and CSR to disk
-    private_key_file.write(
-        key.private_bytes(
-            encoding=Encoding.PEM, format=PrivateFormat.TraditionalOpenSSL, encryption_algorithm=NoEncryption()
-        )
-    )
-    csr_file.write(csr.public_bytes(Encoding.PEM))
-
-    private_key_file.close()
-    csr_file.close()
-
-    # Success!
-    print("Successfully generated a private key and certificate signing request.")
 
 
 def install_systemd_service():

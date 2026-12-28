@@ -9,12 +9,12 @@ def migration_format_datetime(universal_time):
     return date_format(timezone.localtime(universal_time), "DATETIME_FORMAT")
 
 
-def create_news_for_version(apps, version, extra_content=None):
+def create_news_for_version(apps, version, extra_content=None, using=None):
     if getattr(settings, "NEW_VERSION_NEWS", True):
         News = apps.get_model("NEMO", "News")
         Notification = apps.get_model("NEMO", "Notification")
         User = apps.get_model(settings.AUTH_USER_MODEL)
-        news_content_type = apps.get_model("contenttypes", "ContentType").objects.get_for_model(News)
+        news_content_type = apps.get_model("contenttypes", "ContentType").objects.db_manager(using).get_for_model(News)
         now = timezone.now()
         story = News()
         story.title = f"What's new in NEMO {version}?"
@@ -32,8 +32,8 @@ def create_news_for_version(apps, version, extra_content=None):
         story.last_updated = now
         story.last_update_content = content
         story.update_count = 0
-        story.save()
-        users = User.objects.filter(is_active=True)
+        story.save(using=using)
+        users = User.objects.using(using).filter(is_active=True)
         expiration = now + timedelta(days=30)  # Unread news story notifications always expire after 30 days
         for u in users:
             notification = Notification(
@@ -46,12 +46,12 @@ def create_news_for_version(apps, version, extra_content=None):
             # and this code is used by ALL migrations, so anyone migrating before
             # (4.2.0 to 4.3.0 for example) would get an exception and get completely stuck.
             notification.notification_type = "news"
-            notification.save()
+            notification.save(using=using)
 
 
 def news_for_version_forward(version, extra_content=""):
     def new_version_news(apps, schema_editor):
-        create_news_for_version(apps, version, extra_content)
+        create_news_for_version(apps, version, extra_content, using=schema_editor.connection.alias)
 
     return new_version_news
 
@@ -59,6 +59,6 @@ def news_for_version_forward(version, extra_content=""):
 def news_for_version_reverse(version):
     def new_version_news(apps, schema_editor):
         News = apps.get_model("NEMO", "News")
-        News.objects.filter(title=f"What's new in NEMO {version}?").delete()
+        News.objects.using(schema_editor.connection.alias).filter(title=f"What's new in NEMO {version}?").delete()
 
     return new_version_news

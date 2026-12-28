@@ -9,15 +9,21 @@ class Migration(migrations.Migration):
     ]
 
     def migrate_customization_forward(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        qualified = Customization.objects.filter(name="tool_control_broadcast_upcoming_reservation").first()
+        qualified = (
+            Customization.objects.using(alias).filter(name="tool_control_broadcast_upcoming_reservation").first()
+        )
         if qualified and qualified.value == "enabled":
             qualified.value = "qualified"
             qualified.save()
 
     def migrate_customization_reverse(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Customization = apps.get_model("NEMO", "Customization")
-        qualified = Customization.objects.filter(name="tool_control_broadcast_upcoming_reservation").first()
+        qualified = (
+            Customization.objects.using(alias).filter(name="tool_control_broadcast_upcoming_reservation").first()
+        )
         if qualified and qualified.value == "qualified":
             qualified.value = "enabled"
             qualified.save()

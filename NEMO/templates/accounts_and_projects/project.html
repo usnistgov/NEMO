@@ -47,7 +47,7 @@
     {% endif %}
     {% if project.manager_set.all %}
         <div>
-            <span class="control-label">PIs:</span>
+            <span class="control-label">{{ project_managers_short_name }}:</span>
             <span>{{ project.manager_set.all|join:", " }}</span>
         </div>
     {% endif %}

@@ -11,11 +11,12 @@ from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.contrib.auth.admin import GroupAdmin
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.admin import GenericStackedInline
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.db.models.fields.files import FieldFile
 from django.forms import BaseInlineFormSet, ModelMultipleChoiceField
 from django.template.defaultfilters import linebreaksbr, urlencode
 from django.utils.safestring import mark_safe
+from django.utils.text import capfirst
 from mptt.admin import DraggableMPTTAdmin, MPTTAdminForm, TreeRelatedFieldListFilter
 
 from NEMO.actions import (
@@ -131,7 +132,9 @@ from NEMO.models import (
     UserKnowledgeBaseCategory,
     UserKnowledgeBaseItem,
     UserKnowledgeBaseItemDocuments,
+    UserOnboardingPhase,
     UserPreferences,
+    UserSafetyTraining,
     UserType,
     record_active_state,
     record_local_many_to_many_changes,
@@ -180,6 +183,13 @@ class AtLeastOneRequiredInlineFormSet(BaseInlineFormSet):
 
 class DocumentModelAdmin(admin.TabularInline):
     extra = 1
+
+
+class SeparatedStackedInline(admin.StackedInline):
+    """Stacked inline with each item displayed as its own section, with a header bar and a border"""
+
+    class Media:
+        css = {"all": ("admin/stacked_inline/stacked_inline.css",)}
 
 
 class CoreFacilityAdminForm(forms.ModelForm):
@@ -316,6 +326,7 @@ class ToolDocumentsInline(DocumentModelAdmin):
 @register(Tool)
 class ToolAdmin(admin.ModelAdmin):
     inlines = [ToolDocumentsInline]
+    list_select_related = ("_core_facility",)
     list_display = (
         "name_display",
         "_category",
@@ -373,7 +384,10 @@ class ToolAdmin(admin.ModelAdmin):
                 )
             },
         ),
-        ("Current state", {"fields": ("visible", "_operational")}),
+        (
+            "Current state",
+            {"fields": ("visible", "_operational", "_commissioned_date", "_decommissioned_date")},
+        ),
         (
             "Contact information",
             {
@@ -388,7 +402,10 @@ class ToolAdmin(admin.ModelAdmin):
                 )
             },
         ),
-        ("Approval", {"fields": ("_adjustment_request_reviewers",)}),
+        (
+            "Approval",
+            {"fields": ("_adjustment_request_reviewers", "_facility_managers_can_review_adjustment_requests")},
+        ),
         (
             "Reservation",
             {
@@ -588,6 +605,7 @@ class ToolUsageQuestionsAdmin(admin.ModelAdmin):
 
 @register(ToolWaitList)
 class ToolWaitListAdmin(admin.ModelAdmin):
+    list_select_related = ("tool", "user")
     list_display = ["tool", "user", "date_entered", "date_exited", "expired", "deleted"]
     list_filter = ["deleted", "expired", "tool"]
     autocomplete_fields = ["tool", "user"]
@@ -613,6 +631,7 @@ class ToolQualificationGroupAdminForm(forms.ModelForm):
 
 @register(ToolQualificationGroup)
 class ToolQualificationGroupAdmin(admin.ModelAdmin):
+    list_select_related = ("training_charge_tool",)
     list_display = ["name", "get_tools", "training_charge_tool"]
     filter_horizontal = ["tools"]
     autocomplete_fields = ["training_charge_tool"]
@@ -644,6 +663,7 @@ class AreaAdminForm(MPTTAdminForm):
 
 @register(Area)
 class AreaAdmin(DraggableMPTTAdmin):
+    list_select_related = ("parent_area", "core_facility")
     list_display = (
         "tree_actions",
         "indented_title",
@@ -683,7 +703,17 @@ class AreaAdmin(DraggableMPTTAdmin):
                 )
             },
         ),
-        ("Approval", {"fields": ("adjustment_request_reviewers", "access_request_reviewers")}),
+        (
+            "Approval",
+            {
+                "fields": (
+                    "adjustment_request_reviewers",
+                    "facility_managers_can_review_adjustment_requests",
+                    "access_request_reviewers",
+                    "facility_managers_can_review_access_requests",
+                )
+            },
+        ),
         (
             "Reservation",
             {
@@ -743,6 +773,7 @@ class AreaAdmin(DraggableMPTTAdmin):
 
 @register(TrainingSession)
 class TrainingSessionAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.ModelAdmin):
+    list_select_related = ("trainer", "trainee", "tool", "project", "usage_event")
     list_display = (
         "id",
         "trainer",
@@ -784,6 +815,7 @@ class TrainingSessionAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, adm
 
 @register(StaffCharge)
 class StaffChargeAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.ModelAdmin):
+    list_select_related = ("staff_member", "customer", "project", "core_facility")
     list_display = (
         "id",
         "staff_member",
@@ -825,6 +857,7 @@ class StaffChargeAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.M
 
 @register(AreaAccessRecord)
 class AreaAccessRecordAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.ModelAdmin):
+    list_select_related = ("customer", "area", "project")
     list_display = ("id", "customer", "area", "project", "start", "end", "waived", "has_staff_charge")
     list_filter = (
         ("area", TreeRelatedFieldListFilter),
@@ -848,6 +881,7 @@ class AreaAccessRecordAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, ad
 
 @register(Configuration)
 class ConfigurationAdmin(admin.ModelAdmin):
+    list_select_related = ("tool",)
     list_display = (
         "id",
         "tool",
@@ -863,13 +897,14 @@ class ConfigurationAdmin(admin.ModelAdmin):
     actions = [duplicate_configuration]
     autocomplete_fields = ["tool"]
 
-    @admin.display(ordering="tool__visible", boolean=True, description="Tool visible")
+    @admin.display(ordering="tool__visible", description="Tool visibility")
     def is_tool_visible(self, obj: Configuration):
-        return obj.tool.visible
+        return obj.tool.get_visible_display()
 
 
 @register(ConfigurationHistory)
 class ConfigurationHistoryAdmin(admin.ModelAdmin):
+    list_select_related = ("configuration__tool", "user")
     list_display = ("id", "configuration", "user", "modification_time", "slot")
     date_hierarchy = "modification_time"
     autocomplete_fields = ["user"]
@@ -893,6 +928,7 @@ class AccountAdminForm(forms.ModelForm):
 
 @register(Account)
 class AccountAdmin(admin.ModelAdmin):
+    list_select_related = ("type",)
     list_display = ("name", "id", "active", "type", "start_date", "get_managers")
     search_fields = ("name",)
     list_filter = ("active", ("type", admin.RelatedOnlyFieldListFilter), "start_date")
@@ -940,6 +976,10 @@ class ProjectAdminForm(forms.ModelForm):
             self.fields["application_identifier"].label = ProjectsAccountsCustomization.get(
                 "project_application_identifier_name"
             )
+        if "managers" in self.fields:
+            project_managers_name = capfirst(ProjectsAccountsCustomization.get_project_manager_name(plural=True))
+            self.fields["managers"].label = project_managers_name
+            self.fields["managers"].widget.verbose_name = project_managers_name
         set_reverse_many_to_many_admin_field(self, "members", "user_set")
         set_reverse_many_to_many_admin_field(self, "managers", "manager_set")
 
@@ -958,6 +998,7 @@ class ProjectDocumentsInline(DocumentModelAdmin):
 
 @register(Project)
 class ProjectAdmin(admin.ModelAdmin):
+    list_select_related = ("account",)
     list_display = (
         "name",
         "id",
@@ -1050,6 +1091,7 @@ class ReservationAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.M
         "waived",
     )
     readonly_fields = ("descendant",)
+    list_select_related = ("user", "creator", "tool", "area", "project")
     list_filter = (
         "cancelled",
         "missed",
@@ -1067,10 +1109,6 @@ class ReservationAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.M
     inlines = [ConfigurationOptionInline]
     autocomplete_fields = ["user", "creator", "tool", "area", "project", "cancelled_by", "validated_by", "waived_by"]
     actions = [waive_selected_charges]
-
-    def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return qs.prefetch_related("tool", "area", "project")
 
 
 class ReservationQuestionsForm(forms.ModelForm):
@@ -1142,6 +1180,7 @@ class ReservationQuestionsAdmin(admin.ModelAdmin):
 
 @register(UsageEvent)
 class UsageEventAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.ModelAdmin):
+    list_select_related = ("tool", "user", "operator", "project")
     list_display = (
         "id",
         "tool",
@@ -1154,6 +1193,7 @@ class UsageEventAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.Mo
         "remote_work",
         "waived",
         "has_staff_charge",
+        "has_consumable_withdraw",
     )
     list_filter = (
         "remote_work",
@@ -1162,6 +1202,7 @@ class UsageEventAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.Mo
         "end",
         "waived",
         has_fk_filter("staff_charge", "Staff Charge"),
+        has_fk_filter("consumablewithdraw", "Consumable Withdraw"),
         ("tool", admin.RelatedOnlyFieldListFilter),
         ("project__project_types", admin.RelatedOnlyFieldListFilter),
         ("project__account__type", admin.RelatedOnlyFieldListFilter),
@@ -1174,13 +1215,22 @@ class UsageEventAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.Mo
     actions = [waive_selected_charges]
     search_fields = ["user__username", "user__first_name", "user__last_name", "tool__name"]
 
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs.annotate(_has_consumables=Exists(ConsumableWithdraw.objects.filter(usage_event=OuterRef("pk"))))
+
     @admin.display(boolean=True, description="Staff Charge")
     def has_staff_charge(self, obj) -> bool:
         return obj.staff_charge_id is not None
 
+    @admin.display(boolean=True, description="Consumable Withdraw")
+    def has_consumable_withdraw(self, obj) -> bool:
+        return getattr(obj, "_has_consumables", obj.consumablewithdraw_set.exists())
+
 
 @register(Consumable)
 class ConsumableAdmin(admin.ModelAdmin):
+    list_select_related = ("category", "core_facility")
     list_display = (
         "name",
         "quantity",
@@ -1213,6 +1263,7 @@ class ConsumableCategoryAdmin(admin.ModelAdmin):
 @register(ConsumableWithdraw)
 class ConsumableWithdrawAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, admin.ModelAdmin):
     list_display = ("id", "customer", "merchant", "consumable", "quantity", "project", "date", "waived")
+    list_select_related = ("customer", "merchant", "consumable", "project")
     list_filter = (
         "date",
         "waived",
@@ -1230,6 +1281,7 @@ class ConsumableWithdrawAdmin(ObjPermissionAdminMixin, ModelAdminRedirectMixin, 
 
 @register(RecurringConsumableCharge)
 class RecurringConsumableChargeAdmin(admin.ModelAdmin):
+    list_select_related = ("customer", "project")
     form = RecurringConsumableChargeForm
     list_display = ("name", "customer", "project", "get_recurrence_display", "last_charge", "next_charge")
     list_filter = (("customer", admin.RelatedOnlyFieldListFilter),)
@@ -1302,6 +1354,7 @@ class InterlockAdminForm(forms.ModelForm):
 
 @register(Interlock)
 class InterlockAdmin(admin.ModelAdmin):
+    list_select_related = ("card", "tool", "door")
     search_fields = ["name", "card__name", "card__server"]
     form = InterlockAdminForm
     list_display = (
@@ -1345,6 +1398,7 @@ class InterlockCardCategoryAdmin(admin.ModelAdmin):
 
 @register(Task)
 class TaskAdmin(admin.ModelAdmin):
+    list_select_related = ("tool", "creator", "problem_category", "resolution_category")
     list_display = (
         "id",
         "title",
@@ -1368,8 +1422,8 @@ class TaskAdmin(admin.ModelAdmin):
         ("creator", admin.RelatedOnlyFieldListFilter),
     )
     date_hierarchy = "creation_time"
-    autocomplete_fields = ["tool", "creator", "last_updated_by", "resolver"]
-    search_fields = ["title", "tool__name", "creator__first_name", "creator__last_name", "creator__username"]
+    autocomplete_fields = ["tool", "creator", "last_updated_by", "resolver", "duplicate_of"]
+    search_fields = ["=id", "title", "tool__name", "creator__first_name", "creator__last_name", "creator__username"]
 
 
 @register(TaskCategory)
@@ -1391,6 +1445,7 @@ class TaskStatusAdmin(admin.ModelAdmin):
 
 @register(TaskHistory)
 class TaskHistoryAdmin(admin.ModelAdmin):
+    list_select_related = ("task", "user")
     list_display = ("id", "task", "status", "time", "user")
     readonly_fields = ("time",)
     date_hierarchy = "time"
@@ -1399,6 +1454,7 @@ class TaskHistoryAdmin(admin.ModelAdmin):
 
 @register(TaskImages)
 class TaskImagesAdmin(admin.ModelAdmin):
+    list_select_related = ("task__tool",)
     list_display = ("id", "get_tool", "task", "uploaded_at")
     readonly_fields = ["uploaded_at"]
 
@@ -1409,6 +1465,7 @@ class TaskImagesAdmin(admin.ModelAdmin):
 
 @register(Comment)
 class CommentAdmin(admin.ModelAdmin):
+    list_select_related = ("tool", "author", "hidden_by")
     list_display = (
         "id",
         "tool",
@@ -1429,6 +1486,7 @@ class CommentAdmin(admin.ModelAdmin):
 
 @register(Resource)
 class ResourceAdmin(admin.ModelAdmin):
+    list_select_related = ("category",)
     list_display = ("name", "category", "available")
     list_filter = ("available", "category")
     filter_horizontal = ("fully_dependent_tools", "partially_dependent_tools", "dependent_areas")
@@ -1437,6 +1495,7 @@ class ResourceAdmin(admin.ModelAdmin):
 
 @register(ActivityHistory)
 class ActivityHistoryAdmin(admin.ModelAdmin):
+    list_select_related = ("content_type", "authorizer")
     list_display = ("__str__", "get_item", "action", "date", "authorizer")
     list_filter = (
         "action",
@@ -1451,6 +1510,7 @@ class ActivityHistoryAdmin(admin.ModelAdmin):
 
 @register(MembershipHistory)
 class MembershipHistoryAdmin(admin.ModelAdmin):
+    list_select_related = ("parent_content_type", "child_content_type", "authorizer")
     list_display = (
         "__str__",
         "get_parent",
@@ -1477,6 +1537,7 @@ class MembershipHistoryAdmin(admin.ModelAdmin):
 
 @register(UserPreferences)
 class UserPreferencesAdmin(admin.ModelAdmin):
+    list_select_related = ("user",)
     list_display = ("user",)
     search_fields = [
         "user__first_name",
@@ -1518,6 +1579,27 @@ class UserAdminForm(forms.ModelForm):
         widget=FilteredSelectMultiple(verbose_name="tools", is_stacked=False),
     )
 
+    adjustment_request_reviewer_on_tools = forms.ModelMultipleChoiceField(
+        queryset=Tool.objects.filter(parent_tool__isnull=True),
+        required=False,
+        widget=FilteredSelectMultiple(verbose_name="tools", is_stacked=False),
+        help_text="Select the tools for which this user can approve/deny adjustment requests.",
+    )
+
+    adjustment_request_reviewer_on_areas = forms.ModelMultipleChoiceField(
+        queryset=Area.objects.all(),
+        required=False,
+        widget=FilteredSelectMultiple(verbose_name="areas", is_stacked=False),
+        help_text="Select the areas for which this user can approve/deny adjustment requests.",
+    )
+
+    access_request_reviewer_on_areas = forms.ModelMultipleChoiceField(
+        queryset=Area.objects.all(),
+        required=False,
+        widget=FilteredSelectMultiple(verbose_name="areas", is_stacked=False),
+        help_text="Select the areas for which this user can approve/deny access requests.",
+    )
+
     primary_owner_on_tools = forms.ModelMultipleChoiceField(
         queryset=Tool.objects.filter(parent_tool__isnull=True),
         required=False,
@@ -1528,10 +1610,23 @@ class UserAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["training_required"].label = f'{ApplicationCustomization.get("facility_rules_name")} required'
+        if "managed_projects" in self.fields:
+            self.fields["managed_projects"].help_text = (
+                f"Select the projects for which this user is one of the {ProjectsAccountsCustomization.get_project_manager_name(plural=True)}."
+            )
         set_reverse_many_to_many_admin_field(self, "tool_qualifications", "qualifications")
         set_reverse_many_to_many_admin_field(self, "backup_owner_on_tools", "backup_for_tools")
         set_reverse_many_to_many_admin_field(self, "superuser_on_tools", "superuser_for_tools")
         set_reverse_many_to_many_admin_field(self, "staff_on_tools", "staff_for_tools")
+        set_reverse_many_to_many_admin_field(
+            self, "adjustment_request_reviewer_on_tools", "adjustment_request_reviewer_on_tools"
+        )
+        set_reverse_many_to_many_admin_field(
+            self, "adjustment_request_reviewer_on_areas", "adjustment_request_reviewer_on_areas"
+        )
+        set_reverse_many_to_many_admin_field(
+            self, "access_request_reviewer_on_areas", "access_request_reviewer_on_areas"
+        )
         set_reverse_many_to_many_admin_field(self, "primary_owner_on_tools", "primary_tool_owner")
 
     def clean_managed_users(self):
@@ -1545,10 +1640,36 @@ class UserDocumentsInline(DocumentModelAdmin):
     model = UserDocuments
 
 
+class UserChecklistInline(admin.TabularInline):
+    """These are part of the user's information, so rely on the user permissions rather than the through model's"""
+
+    extra = 0
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.view_user") or request.user.has_perm("NEMO.change_user")
+
+    def has_add_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.change_user" if obj else "NEMO.add_user")
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.change_user")
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.change_user")
+
+
+class UserOnboardingPhaseInline(UserChecklistInline):
+    model = UserOnboardingPhase
+
+
+class UserSafetyTrainingInline(UserChecklistInline):
+    model = UserSafetyTraining
+
+
 @register(User)
 class UserAdmin(admin.ModelAdmin):
     form = UserAdminForm
-    inlines = [UserDocumentsInline]
+    inlines = [UserOnboardingPhaseInline, UserSafetyTrainingInline, UserDocumentsInline]
     filter_horizontal = (
         "groups",
         "user_permissions",
@@ -1557,8 +1678,6 @@ class UserAdmin(admin.ModelAdmin):
         "managed_accounts",
         "managed_users",
         "physical_access_levels",
-        "onboarding_phases",
-        "safety_trainings",
     )
     fieldsets = (
         (
@@ -1594,19 +1713,13 @@ class UserAdmin(admin.ModelAdmin):
                     "backup_owner_on_tools",
                     "staff_on_tools",
                     "superuser_on_tools",
+                    "adjustment_request_reviewer_on_tools",
+                    "adjustment_request_reviewer_on_areas",
+                    "access_request_reviewer_on_areas",
                     "projects",
                     "managed_projects",
                     "managed_accounts",
                     "managed_users",
-                )
-            },
-        ),
-        (
-            "Other information",
-            {
-                "fields": (
-                    "onboarding_phases",
-                    "safety_trainings",
                 )
             },
         ),
@@ -1661,10 +1774,17 @@ class UserAdmin(admin.ModelAdmin):
             obj.superuser_for_tools.set(form.cleaned_data["superuser_on_tools"])
         if "staff_on_tools" in form.changed_data:
             obj.staff_for_tools.set(form.cleaned_data["staff_on_tools"])
+        if "adjustment_request_reviewer_on_tools" in form.changed_data:
+            obj.adjustment_request_reviewer_on_tools.set(form.cleaned_data["adjustment_request_reviewer_on_tools"])
+        if "adjustment_request_reviewer_on_areas" in form.changed_data:
+            obj.adjustment_request_reviewer_on_areas.set(form.cleaned_data["adjustment_request_reviewer_on_areas"])
+        if "access_request_reviewer_on_areas" in form.changed_data:
+            obj.access_request_reviewer_on_areas.set(form.cleaned_data["access_request_reviewer_on_areas"])
 
 
 @register(PhysicalAccessLog)
 class PhysicalAccessLogAdmin(admin.ModelAdmin):
+    list_select_related = ("user", "door")
     list_display = ("user", "door", "time", "result")
     list_filter = (("door", admin.RelatedOnlyFieldListFilter), "result")
     search_fields = ("user__first_name", "user__last_name", "user__username", "door__name")
@@ -1682,6 +1802,7 @@ class PhysicalAccessLogAdmin(admin.ModelAdmin):
 
 @register(SafetyIssue)
 class SafetyIssueAdmin(admin.ModelAdmin):
+    list_select_related = ("reporter", "resolver")
     list_display = ("id", "reporter", "creation_time", "visible", "resolved", "resolution_time", "resolver")
     list_filter = (
         "resolved",
@@ -1767,6 +1888,7 @@ class DoorAdminForm(forms.ModelForm):
 
 @register(Door)
 class DoorAdmin(admin.ModelAdmin):
+    list_select_related = ("interlock",)
     list_display = ("name", "get_areas", "interlock", "get_absolute_url", "id")
     form = DoorAdminForm
     filter_horizontal = ["areas"]
@@ -1791,6 +1913,7 @@ class AlertAdminForm(forms.ModelForm):
 
 @register(Alert)
 class AlertAdmin(admin.ModelAdmin):
+    list_select_related = ("creator", "user")
     list_display = (
         "title",
         "category",
@@ -1851,6 +1974,7 @@ class PhysicalAccessLevelForm(forms.ModelForm):
 
 @register(PhysicalAccessLevel)
 class PhysicalAccessLevelAdmin(admin.ModelAdmin):
+    list_select_related = ("area",)
     search_fields = ["name", "area__name"]
     form = PhysicalAccessLevelForm
     list_display = ("name", "area", "get_schedule_display_with_times", "allow_staff_access", "allow_user_request")
@@ -1978,6 +2102,7 @@ class TemporaryPhysicalAccessAdminForm(forms.ModelForm):
 
 @register(TemporaryPhysicalAccess)
 class TemporaryPhysicalAccessAdmin(admin.ModelAdmin):
+    list_select_related = ("user", "physical_access_level__area")
     list_display = ("id", "user", "start_time", "end_time", "get_area_name", "get_schedule_display_with_times")
     list_filter = (
         ("physical_access_level", admin.RelatedOnlyFieldListFilter),
@@ -2000,6 +2125,7 @@ class TemporaryPhysicalAccessAdmin(admin.ModelAdmin):
 
 @register(TemporaryPhysicalAccessRequest)
 class TemporaryPhysicalAccessRequestAdmin(admin.ModelAdmin):
+    list_select_related = ("creator", "physical_access_level", "reviewer")
     list_display = (
         "creator",
         "creation_time",
@@ -2037,6 +2163,7 @@ class ContactInformationCategoryAdmin(admin.ModelAdmin):
 
 @register(ContactInformation)
 class ContactInformationAdmin(admin.ModelAdmin):
+    list_select_related = ("category", "user")
     list_display = ("name", "category", "user", "image_thumbnail")
     autocomplete_fields = ["user"]
 
@@ -2091,6 +2218,7 @@ class ScheduledOutageCategoryAdmin(admin.ModelAdmin):
 
 @register(ScheduledOutage)
 class ScheduledOutageAdmin(admin.ModelAdmin):
+    list_select_related = ("tool", "area", "resource", "creator")
     list_display = ("id", "tool", "area", "resource", "creator", "title", "start", "end")
     list_filter = (
         ("tool", admin.RelatedOnlyFieldListFilter),
@@ -2104,6 +2232,7 @@ class ScheduledOutageAdmin(admin.ModelAdmin):
 
 @register(UnplannedOutage)
 class UnplannedOutageAdmin(admin.ModelAdmin):
+    list_select_related = ("tool", "resource")
     list_display = ("id", "tool", "resource", "start", "end")
     list_filter = (("tool", admin.RelatedOnlyFieldListFilter), ("resource", admin.RelatedOnlyFieldListFilter))
     autocomplete_fields = ["tool", "resource"]
@@ -2127,6 +2256,7 @@ class NewsAdmin(admin.ModelAdmin):
 
 @register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
+    list_select_related = ("user", "content_type")
     list_display = ("id", "user", "get_item", "notification_type", "expiration")
     list_filter = (
         ("content_type", admin.RelatedOnlyFieldListFilter),
@@ -2146,6 +2276,7 @@ class BadgeReaderAdmin(admin.ModelAdmin):
 
 @register(ToolUsageCounter)
 class ToolUsageCounterAdmin(admin.ModelAdmin):
+    list_select_related = ("tool", "last_reset_by")
     list_display = (
         "name",
         "tool",
@@ -2182,6 +2313,7 @@ class RequestMessageInlines(GenericStackedInline):
 
 @register(BuddyRequest)
 class BuddyRequestAdmin(admin.ModelAdmin):
+    list_select_related = ("user", "area")
     inlines = [RequestMessageInlines]
     form = BuddyRequestForm
     list_display = ("user", "start", "end", "area", "reply_count", "expired", "deleted")
@@ -2200,6 +2332,7 @@ class BuddyRequestAdmin(admin.ModelAdmin):
 
 @register(AdjustmentRequest)
 class AdjustmentRequestAdmin(admin.ModelAdmin):
+    list_select_related = ("creator", "item_type")
     inlines = [RequestMessageInlines]
     list_display = (
         "id",
@@ -2250,6 +2383,7 @@ class StaffAvailabilityCategoryAdmin(admin.ModelAdmin):
 
 @register(StaffAvailability)
 class StaffAvailabilityAdmin(admin.ModelAdmin):
+    list_select_related = ("staff_member", "category")
     search_fields = (
         "staff_member__first_name",
         "staff_member__last_name",
@@ -2269,6 +2403,7 @@ class StaffAvailabilityAdmin(admin.ModelAdmin):
 
 @register(StaffAbsence)
 class StaffAbsenceAdmin(admin.ModelAdmin):
+    list_select_related = ("staff_member__staff_member", "absence_type")
     list_display = ("creation_time", "staff_member", "absence_type", "full_day", "start_date", "end_date")
     list_filter = (
         ("staff_member", admin.RelatedOnlyFieldListFilter),
@@ -2350,6 +2485,7 @@ class ToolCredentialsAdminForm(forms.ModelForm):
 
 @register(ToolCredentials)
 class ToolCredentialsAdmin(ModelAdminRedirectMixin, admin.ModelAdmin):
+    list_select_related = ("tool",)
     list_display = ["get_tool_category", "tool", "is_tool_visible", "username", "password", "comments"]
     list_filter = [("tool", admin.RelatedOnlyFieldListFilter), "tool__visible"]
     autocomplete_fields = ["tool"]
@@ -2360,13 +2496,14 @@ class ToolCredentialsAdmin(ModelAdminRedirectMixin, admin.ModelAdmin):
     def get_tool_category(self, obj: ToolCredentials) -> str:
         return obj.tool._category
 
-    @admin.display(ordering="tool__visible", boolean=True, description="Tool visible")
+    @admin.display(ordering="tool__visible", description="Tool visibility")
     def is_tool_visible(self, obj: Configuration):
-        return obj.tool.visible
+        return obj.tool.get_visible_display()
 
 
 @register(StaffAssistanceRequest)
 class StaffAssistanceRequestAdmin(admin.ModelAdmin):
+    list_select_related = ("user",)
     list_display = (
         "user",
         "creation_time",
@@ -2471,6 +2608,7 @@ class PermissionAdmin(admin.ModelAdmin):
 
 @admin.register(LogEntry)
 class LogEntryAdmin(admin.ModelAdmin):
+    list_select_related = ("user", "content_type")
     list_display = ("id", "user", "action_time", "content_type", "object_id", "object_repr", "action_flag")
     list_filter = [("user", admin.RelatedOnlyFieldListFilter), "action_flag"]
 

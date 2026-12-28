@@ -122,7 +122,8 @@ def get_staff_status(request, csv_export=False) -> Union[Dict, HttpResponse]:
         else staff_view_options if not user.is_facility_manager else ""
     )
     # Take the default view from user preferences
-    view = request.GET.get("view", user.get_preferences().staff_status_view)
+    preferences = user.get_preferences()
+    view = request.GET.get("view") or preferences.staff_status_view
     # If user_view is set to day only, then force day view
     # If user_view is set to day/week, then force week only if requested view is month
     if user_view == "day" or user_view == "week" and view == "month":
@@ -152,23 +153,34 @@ def get_staff_status(request, csv_export=False) -> Union[Dict, HttpResponse]:
         start = requested_day.replace(day=1)
     else:
         start = requested_day - timedelta(days=first_day)
-    # Set end relative to start
+    # Set navigation interval relative to start
     if view == "day":
         end_delta = timedelta(days=1)
     elif view == "month":
         end_delta = relativedelta(months=1)
     else:
         end_delta = timedelta(weeks=1)
-    end = start + end_delta - timedelta(days=1)
-    # If we are only showing weekdays, we have to subtract 2 days from the end of the week. Only applies to week view
+    navigation_end = start + end_delta - timedelta(days=1)
+    end = navigation_end
+    # Extend the displayed date range without changing the one-week navigation interval.
+    if view == "week":
+        staff_status_weeks_in_week_view = (
+            max(1, min(4, quiet_int(preferences.staff_status_weeks_in_week_view, 1)))
+            if StatusDashboardCustomization.user_can_display_multiple_staff_status_weeks(user)
+            else 1
+        )
+        end = start + timedelta(weeks=staff_status_weeks_in_week_view) - timedelta(days=1)
+    # If we are only showing weekdays, end on Friday and skip weekends in every displayed week.
     if view == "week" and weekdays_only:
         end = end - timedelta(days=2)
-    # Reset timestamp to be right in the middle of the period
-    timestamp = int((start + timedelta(days=(end - start).days / 2)).timestamp())
+    # Reset timestamp to be right in the middle of the navigation interval.
+    timestamp = int((start + timedelta(days=(navigation_end - start).days / 2)).timestamp())
     staffs = StaffAvailability.objects.filter(visible=True).prefetch_related("staff_member", "category")
     staffs.query.add_ordering(F("category__display_order").asc(nulls_last=True))
     staffs.query.add_ordering(F("staff_member__first_name").asc())
-    days = rrule(DAILY, dtstart=start, until=end)
+    days = list(rrule(DAILY, dtstart=start, until=end))
+    if view == "week" and weekdays_only:
+        days = [day for day in days if day.weekday() < 5]
     staff_date_format = StatusDashboardCustomization.get("dashboard_staff_status_date_format")
     if csv_export:
         return export_staff_status(request, staffs, days, start, end, staff_date_format)
@@ -178,13 +190,13 @@ def get_staff_status(request, csv_export=False) -> Union[Dict, HttpResponse]:
         "closure_times": closures_dict(days, start, end),
         "staffs": staffs,
         "days": days,
-        "days_length": (end - start).days + 1,
+        "days_length": len(days),
         "page_timestamp": timestamp if request.GET.get("timestamp") else "",
         "page_view": view,
         "user_view": user_view,
         # Using end delta here (=/- 1 week or 1 month) to set previous and next
         "prev": int((start - end_delta).timestamp()) if user_can_check_past_status else None,
-        "next": int((end + end_delta).timestamp()) if user_can_check_future_status else None,
+        "next": int((navigation_end + end_delta).timestamp()) if user_can_check_future_status else None,
     }
 
 
@@ -242,7 +254,7 @@ def staff_absences_dict(staffs, days, start, end):
             staff_works_this_day = staff_absence.staff_member.weekly_availability()[day.weekday()]
             if staff_works_this_day and staff_absence.start_date <= day.date() <= staff_absence.end_date:
                 if staff_absence.staff_member.id in dictionary:
-                    dictionary[staff_absence.staff_member.id][day.day] = staff_absence
+                    dictionary[staff_absence.staff_member.id][day.date()] = staff_absence
     return dictionary
 
 
@@ -253,7 +265,7 @@ def closures_dict(days, start, end):
     for closure_time in closure_times:
         for day in days:
             if as_timezone(closure_time.start_time).date() <= day.date() <= as_timezone(closure_time.end_time).date():
-                dictionary[day.day] = closure_time
+                dictionary[day.date()] = closure_time
     return dictionary
 
 
@@ -263,7 +275,7 @@ def export_staff_status(request, staffs, days, start, end, staff_date_format) ->
     table_result.add_header(("staff", ""))
     # Add headers for each day
     for day in days:
-        table_result.add_header((day.day, format_datetime(day, staff_date_format, as_current_timezone=False)))
+        table_result.add_header((day.date(), format_datetime(day, staff_date_format, as_current_timezone=False)))
     staff_absences = staff_absences_dict(staffs, days, start, end)
     closure_times = closures_dict(days, start, end)
     category = ""
@@ -275,15 +287,15 @@ def export_staff_status(request, staffs, days, start, end, staff_date_format) ->
         # Add a row for each staff member
         staff_row = {"staff": staff.staff_member.get_name()}
         for day in days:
-            staff_row[day.day] = staff.weekly_availability("In", "Out").get(day.weekday())
+            staff_row[day.date()] = staff.weekly_availability("In", "Out").get(day.weekday())
         for staff_id, absence_dict in staff_absences.items():
             if staff.id == staff_id:
-                for day_index, absence in absence_dict.items():
-                    staff_row[day_index] = (
+                for day_date, absence in absence_dict.items():
+                    staff_row[day_date] = (
                         absence.absence_type.name + f" {absence.description or ''}" + f" {absence.manager_note or ''}"
                     )
-        for day_index, closure_time in closure_times.items():
-            staff_row[day_index] = f"Closed: {closure_time.closure.name}"
+        for day_date, closure_time in closure_times.items():
+            staff_row[day_date] = f"Closed: {closure_time.closure.name}"
         table_result.add_row(staff_row)
     response = table_result.to_csv()
     filename = f"staff_status_{export_format_datetime(start, t_format=False)}_to_{export_format_datetime(end, t_format=False)}.csv"
@@ -353,13 +365,13 @@ def area_tree_helper(
     yield "out"
 
 
-def create_tool_summary(tooltip_info=False, tool_categories=None):
+def create_tool_summary(tooltip_info=False, tool_categories=None, user=None):
     category_filter = Q()
     if tool_categories:
         for category in tool_categories:
             category_filter |= Q(_category__istartswith=category)
     tools = (
-        Tool.objects.filter(visible=True)
+        Tool.visible_to(user)
         .filter(category_filter)
         .prefetch_related(
             "_primary_owner",
@@ -368,15 +380,12 @@ def create_tool_summary(tooltip_info=False, tool_categories=None):
             Prefetch("_requires_area_access", queryset=Area.objects.all().only("name")),
         )
     )
-    tasks = Task.objects.filter(cancelled=False, resolved=False, tool__visible=True, tool__in=tools)
+    tasks = Task.objects.filter(cancelled=False, resolved=False, tool__in=tools)
     unavailable_resources = Resource.objects.filter(available=False).prefetch_related(
         "fully_dependent_tools", "partially_dependent_tools"
     )
-    # also check for visibility on the parent if there is one (alternate tool are hidden)
     usage_events = (
-        UsageEvent.objects.filter(Q(end=None, tool__visible=True) | Q(end=None, tool__parent_tool__visible=True))
-        .filter(tool__in=tools)
-        .prefetch_related("operator", "user", "tool")
+        UsageEvent.objects.filter(end=None).filter(tool__in=tools).prefetch_related("operator", "user", "tool")
     )
     scheduled_outages = ScheduledOutage.objects.filter(
         start__lte=timezone.now(), end__gt=timezone.now(), area__isnull=True
@@ -533,20 +542,20 @@ def merge(tools, tasks, unavailable_resources, usage_events, scheduled_outages, 
         result[event.tool.tool_or_parent_id()]["operator_is_any_part_of_staff"] = event.operator.is_any_part_of_staff
         result[event.tool.tool_or_parent_id()]["operator_is_service_personnel"] = event.operator.is_service_personnel
     for resource in unavailable_resources:
-        for tool in resource.fully_dependent_tools.filter(visible=True):
+        for tool in resource.fully_dependent_tools.all():
             if tool.id in result:
                 result[tool.id]["required_resource_is_unavailable"] = True
-        for tool in resource.partially_dependent_tools.filter(visible=True):
+        for tool in resource.partially_dependent_tools.all():
             if tool.id in result:
                 result[tool.id]["nonrequired_resource_is_unavailable"] = True
     for outage in scheduled_outages:
-        if outage.tool_id and outage.tool.visible and outage.tool_id in result:
+        if outage.tool_id and outage.tool_id in result:
             result[outage.tool_id]["scheduled_outage"] = True
         elif outage.resource_id:
-            for t in outage.resource.fully_dependent_tools.filter(visible=True):
+            for t in outage.resource.fully_dependent_tools.all():
                 if t.id in result:
                     result[t.id]["scheduled_outage"] = True
-            for t in outage.resource.partially_dependent_tools.filter(visible=True):
+            for t in outage.resource.partially_dependent_tools.all():
                 if t.id in result:
                     result[t.id]["scheduled_partial_outage"] = True
     return result

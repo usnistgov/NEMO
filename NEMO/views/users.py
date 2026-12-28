@@ -395,10 +395,18 @@ def user_preferences(request):
     user: User = User.objects.get(pk=request.user.id)
     user_view_options = StatusDashboardCustomization.get("dashboard_staff_status_user_view")
     staff_view_options = StatusDashboardCustomization.get("dashboard_staff_status_staff_view")
-    user_view = user_view_options if not user.is_staff else staff_view_options if not user.is_facility_manager else ""
+    user_view = (
+        user_view_options
+        if not user.is_any_part_of_staff
+        else staff_view_options if not user.is_facility_manager else ""
+    )
     form = UserPreferencesForm(data=request.POST or None, instance=user.get_preferences())
-    if not show_staff_status(request) or user_view == "day":
-        form.fields["staff_status_view"].disabled = True
+    staff_status_view_disabled = not show_staff_status(request) or user_view == "day"
+    form.fields["staff_status_view"].disabled = staff_status_view_disabled
+    if staff_status_view_disabled or not StatusDashboardCustomization.user_can_display_multiple_staff_status_weeks(
+        user
+    ):
+        form.fields["staff_status_weeks_in_week_view"].disabled = True
     if request.method == "POST":
         if form.is_valid():
             form.save()
@@ -456,6 +464,10 @@ def get_profile_dictionary(user_id) -> dict:
         "user_profile": user,
         "safety_trainings": SafetyTraining.objects.all(),
         "onboarding_phases": OnboardingPhase.objects.all(),
+        "safety_training_dates": dict(user.usersafetytraining_set.values_list("safety_training_id", "completion_date")),
+        "onboarding_phase_dates": dict(
+            user.useronboardingphase_set.values_list("onboarding_phase_id", "completion_date")
+        ),
         "projects": Project.objects.filter(active=True, account__active=True),
     }
 

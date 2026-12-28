@@ -6,7 +6,7 @@ from NEMO.utilities import (
     pickadate_time_format,
     time_input_js_format,
 )
-from NEMO.views.customization import CustomizationBase
+from NEMO.views.customization import CustomizationBase, ProjectsAccountsCustomization
 from NEMO.views.notifications import get_notification_counts
 
 
@@ -30,7 +30,7 @@ def base_context(request):
     except:
         request.session["no_header"] = False
     try:
-        tools_exist = Tool.objects.filter(visible=True).exists()
+        tools_exist = Tool.visible_to(user).exists()
     except:
         tools_exist = False
     try:
@@ -80,6 +80,10 @@ def base_context(request):
         facility_managers_exist = False
     adjustment_request_allowed = customization_values.get("adjustment_requests_enabled", "")
     return {
+        "project_manager_name": ProjectsAccountsCustomization.get_project_manager_name(),
+        "project_managers_name": ProjectsAccountsCustomization.get_project_manager_name(plural=True),
+        "project_manager_short_name": ProjectsAccountsCustomization.get_project_manager_name(short=True),
+        "project_managers_short_name": ProjectsAccountsCustomization.get_project_manager_name(plural=True, short=True),
         "customizations": customization_values,
         "facility_name": customization_values.get("facility_name"),
         "recurring_charges_name": customization_values.get("recurring_charges_name"),

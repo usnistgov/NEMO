@@ -12,15 +12,17 @@ class Migration(migrations.Migration):
     ]
 
     def migrate_door_areas_forward(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Door = apps.get_model("NEMO", "Door")
-        for door in Door.objects.all():
+        for door in Door.objects.using(alias).all():
             door.welcome_message = door.area.welcome_message
             door.save()
             door.areas.set([door.area])
 
     def migrate_door_areas_reverse(apps, schema_editor):
+        alias = schema_editor.connection.alias
         Door = apps.get_model("NEMO", "Door")
-        for door in Door.objects.all():
+        for door in Door.objects.using(alias).all():
             door.area = door.areas.first()
             door.save()
             door.area.welcome_message = door.welcome_message

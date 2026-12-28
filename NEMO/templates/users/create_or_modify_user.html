@@ -33,18 +33,14 @@
         {% if warning %}<div class="col-sm-6 alert alert-warning">{{ warning }}</div>{% endif %}
     </div>
     <div class="h1 row" style="margin-bottom: 25px">
-        {% url 'history' 'user' form.instance.id as user_history_url %}
         {% if form.instance.id %}
-            <div class="col-xs-6 col-sm-4" style="padding-right: 0">
+            <div class="col-sm-6">
                 {% if readonly %}
                     View
                 {% else %}
                     Modify
                 {% endif %}
                 user
-            </div>
-            <div class="col-sm-2 text-right" style="padding-left: 0">
-                {% button type="info" icon="glyphicon-list" value="View user history" url=user_history_url %}
             </div>
         {% else %}
             <div class="col-sm-6">New user</div>
@@ -422,16 +418,8 @@
                     <span class="panel-title" style="font-size:inherit">Safety training</span>
                 </div>
                 <div class="panel-body">
-                    {% for safety_training_id, safety_training_name in form.fields.safety_trainings.choices %}
-                        <div class="checkbox">
-                            <label>
-                                <input name="safety_trainings"
-                                       type="checkbox"
-                                       {% if safety_training_id in form.safety_trainings.value %}checked{% endif %}
-                                       value="{{ safety_training_id }}">
-                                {{ safety_training_name }}
-                            </label>
-                        </div>
+                    {% for entry in form.safety_trainings_checklist %}
+                        {% include "users/checklist_item.html" with field_name="safety_trainings" %}
                     {% endfor %}
                 </div>
             </div>
@@ -447,16 +435,8 @@
                     <span class="panel-title" style="font-size:inherit">Onboarding phases</span>
                 </div>
                 <div class="panel-body">
-                    {% for onboarding_phase_id, onboarding_phase_name in form.fields.onboarding_phases.choices %}
-                        <div class="checkbox">
-                            <label>
-                                <input name="onboarding_phases"
-                                       type="checkbox"
-                                       {% if onboarding_phase_id in form.onboarding_phases.value %}checked{% endif %}
-                                       value="{{ onboarding_phase_id }}">
-                                {{ onboarding_phase_name }}
-                            </label>
-                        </div>
+                    {% for entry in form.onboarding_phases_checklist %}
+                        {% include "users/checklist_item.html" with field_name="onboarding_phases" %}
                     {% endfor %}
                 </div>
             </div>
@@ -554,11 +534,19 @@
             $("#document_"+document_id).remove();
             $("#user_form").append('<input type="hidden" name="remove_documents" value="'+document_id+'" />');
 		}
+		function toggle_completion_date()
+		{
+			{# Only checked items can have a completion date. Disabled inputs are not submitted. #}
+			let checked = $(this).is(":checked");
+			$(this).closest(".checklist-item").find(".completion-date-container").toggle(checked).find("input").prop("disabled", !checked);
+		}
 		function on_load()
 		{
             auto_size_textarea(document.getElementById('notes'));
 			$('[data-toggle="tooltip"]').tooltip();
 			$("#access_expiration").datetimepicker({format: '{{ date_input_js_format }}'});
+			$(".completion-date").datetimepicker({format: '{{ date_input_js_format }}'});
+			$(".checklist-item input[type=checkbox]").on("change", toggle_completion_date).each(toggle_completion_date);
 			$('#add_a_project').autocomplete('projects', on_search_selection, {% json_search_base_with_extra_fields projects 'application_identifier' display="display_with_status_and_managers" %});
 			$('#add_a_tool_qualification').autocomplete('tools', on_search_selection, {{ tools|json_search_base }});
 			{% if form.instance.id %} {# Only look for projects and qualifications if this is an existing user (and not a new user). #}

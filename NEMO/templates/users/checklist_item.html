@@ -1,0 +1,19 @@
+<div class="row checklist-item">
+    <div class="col-sm-6">
+        <div class="checkbox">
+            <label>
+                <input name="{{ field_name }}"
+                       type="checkbox"
+                       {% if entry.checked %}checked{% endif %}
+                       value="{{ entry.item.id }}">
+                {{ entry.item }}
+            </label>
+        </div>
+    </div>
+    <div class="col-sm-6 completion-date-container" style="position: relative">
+        {{ entry.completion_date }}
+        {% if entry.completion_date.errors %}
+            <div class="danger-highlight">{{ entry.completion_date.errors|striptags }}</div>
+        {% endif %}
+    </div>
+</div>

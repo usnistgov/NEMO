@@ -127,7 +127,7 @@ class BillableItemMixin:
             return self.start
         return None
 
-    def get_end(self) -> Optional[datetime.datetime]:
+    def get_end(self) -> datetime.datetime:
         if self.get_real_type() in [
             BillableItemMixin.AREA_ACCESS,
             BillableItemMixin.TOOL_USAGE,
@@ -137,14 +137,14 @@ class BillableItemMixin:
             return self.end
         elif self.get_real_type() in [BillableItemMixin.TRAINING, BillableItemMixin.CONSUMABLE]:
             return self.date
-        return None
+        raise NotImplementedError(f"{self.__class__.__name__} must provide an get_end() method")
 
     def can_be_adjusted(self, user: User):
         # determine if the given user can make an adjustment request for this charge
         from NEMO.views.customization import AdjustmentRequestsCustomization
-        from NEMO.views.usage import get_managed_projects
+        from NEMO.billing_service import billing_service
 
-        managed_projects = get_managed_projects(user)
+        managed_projects = billing_service.get_managed_projects(user)
 
         tool: Optional[Tool] = getattr(self, "tool", None)
         time_limit = AdjustmentRequestsCustomization.get_date_limit()

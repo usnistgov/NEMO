@@ -6,17 +6,18 @@ from django.db import migrations, models
 
 
 def migrate_tool_usage_questions_forward(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Tool = apps.get_model("NEMO", "Tool")
     ToolUsageQuestions = apps.get_model("NEMO", "ToolUsageQuestions")
-    for tool in Tool.objects.all():
+    for tool in Tool.objects.using(alias).all():
         if tool._pre_usage_questions:
-            ToolUsageQuestions.objects.create(
+            ToolUsageQuestions.objects.using(alias).create(
                 tool=tool,
                 questions=tool._pre_usage_questions,
                 questions_type="pre",
             )
         if tool._post_usage_questions:
-            ToolUsageQuestions.objects.create(
+            ToolUsageQuestions.objects.using(alias).create(
                 tool=tool,
                 questions=tool._post_usage_questions,
                 questions_type="post",
@@ -24,11 +25,12 @@ def migrate_tool_usage_questions_forward(apps, schema_editor):
 
 
 def migrate_tool_usage_questions_reverse(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Tool = apps.get_model("NEMO", "tool")
     ToolUsageQuestions = apps.get_model("NEMO", "ToolUsageQuestions")
-    for tool in Tool.objects.all():
-        pre_usage_questions = ToolUsageQuestions.objects.filter(tool=tool, questions_type="pre")
-        post_usage_questions = ToolUsageQuestions.objects.filter(tool=tool, questions_type="post")
+    for tool in Tool.objects.using(alias).all():
+        pre_usage_questions = ToolUsageQuestions.objects.using(alias).filter(tool=tool, questions_type="pre")
+        post_usage_questions = ToolUsageQuestions.objects.using(alias).filter(tool=tool, questions_type="post")
         if pre_usage_questions or post_usage_questions:
             if pre_usage_questions:
                 pre_usage_questions_json = []

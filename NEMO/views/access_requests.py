@@ -2,7 +2,7 @@ from logging import getLogger
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -89,10 +89,14 @@ def access_requests(request):
 @require_http_methods(["GET", "POST"])
 def create_access_request(request, request_id=None):
     user: User = request.user
-    try:
-        access_request = TemporaryPhysicalAccessRequest.objects.get(id=request_id)
-    except TemporaryPhysicalAccessRequest.DoesNotExist:
-        access_request = None
+    access_request = None
+    if request_id is not None:
+        access_request = get_object_or_404(TemporaryPhysicalAccessRequest, id=request_id, deleted=False)
+        user_is_reviewer = is_user_a_reviewer(user)
+        user_is_staff = user.is_facility_manager or user.is_user_office or user.is_staff
+        if user_is_reviewer or not user_is_staff:
+            if user not in access_request.creator_and_other_users() and user not in access_request.reviewers():
+                raise Http404
 
     dictionary = {
         "physical_access_levels": PhysicalAccessLevel.objects.filter(allow_user_request=True),
@@ -123,7 +127,7 @@ def create_access_request(request, request_id=None):
         if (
             cleaned_data
             and (not edit or user not in access_request.reviewers())
-            and cleaned_data.get("start_time") < timezone.now()
+            and cleaned_data["start_time"] < timezone.now()
         ):
             form.add_error("start_time", "The start time must be later than the current time")
 

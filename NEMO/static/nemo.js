@@ -1176,3 +1176,24 @@ function build_django_url(urlTemplate, placeholders, actualValues)
     // Rejoin URL segments
     return segments.join('/');
 }
+
+// pickadate/pickatime use the browser's clock for "today"/"now" (highlight, "Today" button, etc.).
+// This makes them use the facility's time instead, given as wall-clock milliseconds (see the wall_clock_ms template filter).
+function set_pickers_now(wall_clock_ms, ...pickers)
+{
+	let now = new Date(wall_clock_ms);
+	pickers.forEach(function(picker)
+	{
+		let is_time_picker = 'interval' in picker.component.item;
+		let value = is_time_picker ? [now.getUTCHours(), now.getUTCMinutes()] : [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()];
+		picker.set('highlight', value, {muted: true});
+		picker.component.item.now = picker.get('highlight');
+		picker.render();
+	});
+}
+
+// Returns the wall-clock milliseconds (same as the wall_clock_ms template filter) for a pickadate date item and minutes in the day
+function picker_wall_clock_ms(date_item, minutes)
+{
+	return Date.UTC(date_item.year, date_item.month, date_item.date, 0, minutes);
+}

@@ -11,21 +11,22 @@ from json import loads
 from logging import getLogger
 from re import match
 from typing import Dict, List, Optional, Set, TYPE_CHECKING, Union
+from urllib.parse import urlparse
 
 from django.conf import settings
 from django.contrib.auth.models import BaseUserManager, Group, Permission, PermissionsMixin
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
-from django.core.validators import MinValueValidator, validate_comma_separated_integer_list
+from django.core.validators import MaxValueValidator, MinValueValidator, validate_comma_separated_integer_list
 from django.db import connections, models, transaction
-from django.db.models import BooleanField, Case, Exists, IntegerChoices, OuterRef, Q, Value, When
+from django.db.models import BooleanField, Case, Exists, IntegerChoices, OuterRef, Q, QuerySet, Value, When
 from django.db.models.manager import Manager
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 from django.template import Context, Template, loader
 from django.template.defaultfilters import linebreaksbr
-from django.urls import reverse
+from django.urls import NoReverseMatch, get_script_prefix, reverse
 from django.utils import timezone
 from django.utils.formats import localize_input
 from django.utils.safestring import mark_safe
@@ -65,11 +66,13 @@ from NEMO.utilities import (
     get_model_instance,
     get_task_image_filename,
     get_tool_image_filename,
+    is_same_origin,
     load_properties_schemas,
     new_model_copy,
     render_email_template,
     send_mail,
-    supported_embedded_extensions,
+    supported_embedded_pdf_extensions,
+    supported_embedded_video_extensions,
     update_media_file_on_model_update,
 )
 from NEMO.validators import color_hex_list_validator, color_hex_validator
@@ -206,8 +209,15 @@ class BaseDocumentModel(BaseModel):
     def full_link(self, request=None):
         return get_full_url(self.document.url, request) if self.document else self.url
 
-    def can_be_embedded(self):
-        return any([self.link().lower().endswith(ext) for ext in supported_embedded_extensions])
+    def can_be_embedded(self, request=None) -> str | None:
+        clean_link = urlparse(self.link()).path.lower() if self.link() else ""
+        embed_hosts = getattr(settings, "EMBEDDABLE_DOCUMENT_HOSTS", [])
+        if bool(self.document) or is_same_origin(self.url, request, extra_hosts=embed_hosts):
+            if any([clean_link.endswith(ext) for ext in supported_embedded_pdf_extensions]):
+                return "pdf"
+            if any([clean_link.endswith(ext) for ext in supported_embedded_video_extensions]):
+                return "video"
+        return None
 
     def is_allowed(self, user: User):
         raise NotImplementedError(f"{self.__class__.__name__} must provide an is_allowed method")
@@ -354,6 +364,11 @@ class UserPreferences(BaseModel):
         default="day",
         choices=[("day", "Day"), ("week", "Week"), ("month", "Month")],
         help_text="Preferred view for staff status page",
+    )
+    staff_status_weeks_in_week_view = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(4)],
+        help_text="Number of weeks to display in the staff status week view",
     )
     email_alternate = models.EmailField(null=True, blank=True)
     # Sort by the notifications that cannot be turned off first
@@ -648,11 +663,9 @@ class TemporaryPhysicalAccessRequest(BaseModel):
         return result
 
     def reviewers(self) -> QuerySetType[User]:
-        # Create the list of users to notify/show request to. If the physical access request area's
-        # list of reviewers is empty, send/show to all facility managers
-        facility_managers = User.objects.filter(is_active=True, is_facility_manager=True)
-        area_reviewers = self.physical_access_level.area.access_request_reviewers.filter(is_active=True)
-        return area_reviewers or facility_managers
+        # Create the list of users to notify/show request to
+        area = self.physical_access_level.area
+        return get_request_reviewers(area.access_request_reviewers, area.facility_managers_can_review_access_requests)
 
     def clean(self):
         if self.start_time and self.end_time and self.end_time <= self.start_time:
@@ -775,8 +788,8 @@ class User(BaseModel, PermissionsMixin):
         blank=True,
         help_text="The Active Directory domain that the account resides on",
     )
-    onboarding_phases = models.ManyToManyField(OnboardingPhase, blank=True)
-    safety_trainings = models.ManyToManyField(SafetyTraining, blank=True)
+    onboarding_phases = models.ManyToManyField(OnboardingPhase, blank=True, through="UserOnboardingPhase")
+    safety_trainings = models.ManyToManyField(SafetyTraining, blank=True, through="UserSafetyTraining")
     notes = models.TextField(null=True, blank=True)
 
     # Physical access fields
@@ -1149,25 +1162,37 @@ class User(BaseModel, PermissionsMixin):
 
     def get_preferences(self) -> UserPreferences:
         if not self.preferences:
-            from NEMO.views.customization import RecurringChargesCustomization
+            from NEMO.views.customization import RecurringChargesCustomization, UserCustomization
 
-            default_recurring_charges_reminder_days = RecurringChargesCustomization.get(
-                "recurring_charges_default_reminder_days"
-            )
-            default_send_recurring_charges_reminder_emails = RecurringChargesCustomization.get_bool(
-                "recurring_charges_default_send_reminder_emails"
-            )
             default_reservation_preferences = getattr(settings, "USER_RESERVATION_PREFERENCES_DEFAULT", False)
-            self.preferences = UserPreferences.objects.create(
-                attach_cancelled_reservation=default_reservation_preferences,
-                attach_created_reservation=default_reservation_preferences,
-                recurring_charges_reminder_days=default_recurring_charges_reminder_days,
-                email_send_recurring_charges_reminder_emails=(
+            notification_defaults = {
+                "email_send_usage_reminders": "user_preference_default_usage_reminder_emails",
+                "email_send_reservation_reminders": "user_preference_default_reservation_reminder_emails",
+                "email_send_reservation_ending_reminders": "user_preference_default_reservation_ending_reminder_emails",
+            }
+            preference_defaults = {
+                "attach_cancelled_reservation": default_reservation_preferences,
+                "attach_created_reservation": default_reservation_preferences,
+                "recurring_charges_reminder_days": RecurringChargesCustomization.get(
+                    "recurring_charges_default_reminder_days"
+                ),
+                "email_send_recurring_charges_reminder_emails": (
                     EmailNotificationType.BOTH_EMAILS
-                    if default_send_recurring_charges_reminder_emails
+                    if RecurringChargesCustomization.get_bool("recurring_charges_default_send_reminder_emails")
                     else EmailNotificationType.OFF
                 ),
+            }
+            preference_defaults.update(
+                {
+                    preference: (
+                        EmailNotificationType.BOTH_EMAILS
+                        if UserCustomization.get_bool(customization)
+                        else EmailNotificationType.OFF
+                    )
+                    for preference, customization in notification_defaults.items()
+                }
             )
+            self.preferences = UserPreferences.objects.create(**preference_defaults)
             self.save()
         return self.preferences
 
@@ -1229,6 +1254,40 @@ class User(BaseModel, PermissionsMixin):
         return self.get_full_name()
 
 
+class UserSafetyTraining(BaseModel):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    safety_training = models.ForeignKey(SafetyTraining, on_delete=models.CASCADE, db_column="safetytraining_id")
+    completion_date = models.DateField(
+        null=True, blank=True, help_text="The date the user completed this safety training"
+    )
+
+    class Meta:
+        # Same table and columns as the original auto-created many-to-many table
+        db_table = "NEMO_user_safety_trainings"
+        unique_together = ("user", "safety_training")
+        ordering = ["safety_training__display_order", "safety_training__name"]
+
+    def __str__(self):
+        return f"{self.user} - {self.safety_training}"
+
+
+class UserOnboardingPhase(BaseModel):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    onboarding_phase = models.ForeignKey(OnboardingPhase, on_delete=models.CASCADE, db_column="onboardingphase_id")
+    completion_date = models.DateField(
+        null=True, blank=True, help_text="The date the user completed this onboarding phase"
+    )
+
+    class Meta:
+        # Same table and columns as the original auto-created many-to-many table
+        db_table = "NEMO_user_onboarding_phases"
+        unique_together = ("user", "onboarding_phase")
+        ordering = ["onboarding_phase__display_order", "onboarding_phase__name"]
+
+    def __str__(self):
+        return f"{self.user} - {self.onboarding_phase}"
+
+
 class UserDocuments(BaseDocumentModel):
     user = models.ForeignKey(User, related_name="user_documents", on_delete=models.CASCADE)
 
@@ -1262,6 +1321,12 @@ class UserCalendarToolList(BaseModel):
 
 
 class Tool(SerializationByNameModel):
+    class Visibility(IntegerChoices):
+        HIDDEN = 0, "Hidden"
+        VISIBLE = 1, "Visible"
+        STAFF_ONLY = 2, "Visible to staff"
+        DECOMMISSIONED = 3, "Decommissioned"
+
     class OperationMode(object):
         REGULAR = 0
         WAIT_LIST = 1
@@ -1278,7 +1343,23 @@ class Tool(SerializationByNameModel):
         on_delete=models.CASCADE,
         limit_choices_to={"parent_tool__isnull": True},
     )
-    visible = models.BooleanField(default=True, help_text="Specifies whether this tool is visible to users.")
+    visible = models.IntegerField(
+        choices=Visibility.choices, default=Visibility.VISIBLE, help_text="Specifies who can see this tool"
+    )
+    _commissioned_date = models.DateField(
+        db_column="commissioned_date",
+        verbose_name="commissioned date",
+        null=True,
+        blank=True,
+        help_text="The date this tool was commissioned",
+    )
+    _decommissioned_date = models.DateField(
+        db_column="decommissioned_date",
+        verbose_name="decommissioned date",
+        null=True,
+        blank=True,
+        help_text="The date this tool was decommissioned",
+    )
     _description = models.TextField(
         db_column="description",
         verbose_name="description",
@@ -1391,7 +1472,13 @@ class Tool(SerializationByNameModel):
         verbose_name="adjustment request reviewers",
         blank=True,
         related_name="adjustment_request_reviewer_on_tools",
-        help_text="Users who can approve/deny adjustment requests for this tool. Defaults to facility managers if left blank.",
+        help_text="Users who can approve/deny adjustment requests for this tool. If there are no active reviewers, facility managers will review them.",
+    )
+    _facility_managers_can_review_adjustment_requests = models.BooleanField(
+        default=True,
+        db_column="facility_managers_can_review_adjustment_requests",
+        verbose_name="facility managers can review adjustment requests",
+        help_text="Check this box to let facility managers review adjustment requests in addition to the reviewers above. When unchecked, facility managers only review them if there are no active reviewers.",
     )
     # Extra info
     _location = models.CharField(
@@ -1629,6 +1716,24 @@ class Tool(SerializationByNameModel):
         self._serial = value
 
     @property
+    def commissioned_date(self):
+        return self.parent_tool.commissioned_date if self.is_child_tool() else self._commissioned_date
+
+    @commissioned_date.setter
+    def commissioned_date(self, value):
+        self.raise_setter_error_if_child_tool("commissioned_date")
+        self._commissioned_date = value
+
+    @property
+    def decommissioned_date(self):
+        return self.parent_tool.decommissioned_date if self.is_child_tool() else self._decommissioned_date
+
+    @decommissioned_date.setter
+    def decommissioned_date(self, value):
+        self.raise_setter_error_if_child_tool("decommissioned_date")
+        self._decommissioned_date = value
+
+    @property
     def image(self):
         return self.parent_tool.image if self.is_child_tool() else self._image
 
@@ -1710,6 +1815,19 @@ class Tool(SerializationByNameModel):
             if self.is_child_tool()
             else self._adjustment_request_reviewers
         )
+
+    @property
+    def facility_managers_can_review_adjustment_requests(self) -> bool:
+        return (
+            self.parent_tool.facility_managers_can_review_adjustment_requests
+            if self.is_child_tool()
+            else self._facility_managers_can_review_adjustment_requests
+        )
+
+    @facility_managers_can_review_adjustment_requests.setter
+    def facility_managers_can_review_adjustment_requests(self, value):
+        self.raise_setter_error_if_child_tool("facility_managers_can_review_adjustment_requests")
+        self._facility_managers_can_review_adjustment_requests = value
 
     @property
     def location(self):
@@ -2049,6 +2167,26 @@ class Tool(SerializationByNameModel):
     def abuse_weight(self, value):
         self.raise_setter_error_if_child_tool("abuse_weight")
         self._abuse_weight = value
+
+    @classmethod
+    def visible_to(cls, user: User | None) -> QuerySet[Tool, Tool]:
+        visibility_filter = Q(visible=cls.Visibility.VISIBLE)
+        if user:
+            if user.is_any_part_of_staff:
+                visibility_filter |= Q(visible=cls.Visibility.STAFF_ONLY)
+            elif user.pk is not None:
+                visibility_filter |= Q(visible=cls.Visibility.STAFF_ONLY, pk__in=user.staff_for_tools.values("pk"))
+        return cls.objects.filter(visibility_filter)
+
+    def is_visible_to(self, user: User | None) -> bool:
+        return self.visible == self.Visibility.VISIBLE or (
+            self.visible == self.Visibility.STAFF_ONLY
+            and user is not None
+            and (
+                user.is_any_part_of_staff
+                or (user.pk is not None and self.pk is not None and self._staff.filter(pk=user.pk).exists())
+            )
+        )
 
     def get_calendar_usage_color(self):
         from NEMO.views.customization import CalendarCustomization
@@ -2430,6 +2568,12 @@ class Tool(SerializationByNameModel):
             if self.parent_tool_id == self.id:
                 errors["parent_tool"] = _("You cannot select the parent to be the tool itself.")
         else:
+            if (
+                self._commissioned_date
+                and self._decommissioned_date
+                and self._decommissioned_date < self._commissioned_date
+            ):
+                errors["_decommissioned_date"] = _("The decommissioned date cannot be before the commissioned date.")
             from NEMO.views.customization import ToolCustomization, CoreFacilityCustomization
 
             if not self._category:
@@ -2871,13 +3015,21 @@ class Area(MPTTModel):
         User,
         blank=True,
         related_name="adjustment_request_reviewer_on_areas",
-        help_text="Users who can approve/deny adjustment requests for this area. Defaults to facility managers if left blank.",
+        help_text="Users who can approve/deny adjustment requests for this area. If there are no active reviewers, facility managers will review them.",
+    )
+    facility_managers_can_review_adjustment_requests = models.BooleanField(
+        default=True,
+        help_text="Check this box to let facility managers review adjustment requests in addition to the reviewers above. When unchecked, facility managers only review them if there are no active reviewers.",
     )
     access_request_reviewers = models.ManyToManyField(
         User,
         blank=True,
         related_name="access_request_reviewer_on_areas",
-        help_text="Users who can approve/deny access requests for this area. Defaults to facility managers if left blank.",
+        help_text="Users who can approve/deny access requests for this area. If there are no active reviewers, facility managers will review them.",
+    )
+    facility_managers_can_review_access_requests = models.BooleanField(
+        default=True,
+        help_text="Check this box to let facility managers review access requests in addition to the reviewers above. When unchecked, facility managers only review them if there are no active reviewers.",
     )
 
     # Additional information
@@ -3321,7 +3473,13 @@ class Project(SerializationByNameModel):
 
     def display_with_managers(self):
         managers = ", ".join([manager.get_name() for manager in self.manager_set.all()])
-        managers = f" (PI{'s' if self.manager_set.count() > 1 else ''}: {managers})" if managers else ""
+        if managers:
+            from NEMO.views.customization import ProjectsAccountsCustomization
+
+            managers_name = ProjectsAccountsCustomization.get_project_manager_name(
+                plural=self.manager_set.count() > 1, short=True
+            )
+            managers = f" ({managers_name}: {managers})"
         return f"{self.get_display()}{managers}"
 
     def display_with_status(self):
@@ -4252,6 +4410,9 @@ class Task(BaseModel):
         help_text="The staff member who resolved the task.",
         on_delete=models.SET_NULL,
     )
+    duplicate_of = models.ForeignKey(
+        "self", null=True, blank=True, related_name="duplicates", on_delete=models.SET_NULL
+    )
     resolution_description = models.TextField(blank=True, null=True)
     resolution_category = models.ForeignKey(
         "TaskCategory", null=True, blank=True, related_name="resolution_category", on_delete=models.SET_NULL
@@ -4844,6 +5005,17 @@ class LandingPageChoice(BaseModel):
     def __str__(self):
         return str(self.name)
 
+    def external_url(self):
+        parsed = urlparse(self.url)
+        if parsed.netloc:
+            return self.url
+        if self.url.startswith("/"):
+            return f"{get_script_prefix().rstrip('/')}/{self.url.lstrip('/')}"
+        try:
+            return reverse(self.url)
+        except NoReverseMatch:
+            return self.url if parsed.scheme else None
+
     @classmethod
     def get_view_permissions_field(cls) -> fields.MultiRoleGroupPermissionChoiceField:
         return cls._meta.get_field("view_permissions")
@@ -4900,7 +5072,7 @@ class ScheduledOutage(BaseModel):
         validators=[validate_comma_separated_integer_list],
         help_text="The number of days to send a reminder before a scheduled outage. A comma-separated list can be used for multiple reminders.",
     )
-    reminder_emails: List[str] = fields.MultiEmailField(
+    reminder_emails: List[str] | None = fields.MultiEmailField(
         null=True,
         blank=True,
         help_text="The reminder email(s) will be sent to this address. A comma-separated list can be used.",
@@ -5484,19 +5656,14 @@ class AdjustmentRequest(BaseModel):
         return list(result)
 
     def reviewers(self) -> QuerySetType[User]:
-        # Create the list of users to notify/show request to. If the adjustment request has a tool/area and their
-        # list of reviewers is empty, send/show to all facility managers
-        facility_managers = User.objects.filter(is_active=True, is_facility_manager=True)
-        if self.item_tool:
-            tool = self.item_tool
-            if self.item_tool.parent_tool_id:
-                tool = self.item_tool.parent_tool
-            tool_reviewers = tool._adjustment_request_reviewers.filter(is_active=True)
-            return tool_reviewers or facility_managers
-        if self.item_area:
-            area_reviewers = self.item_area.adjustment_request_reviewers.filter(is_active=True)
-            return area_reviewers or facility_managers
-        return facility_managers
+        # Create the list of users who can review the request and are notified about it. If the adjustment request
+        # doesn't have a tool/area, it's all facility managers. Note that facility managers can always see all requests
+        item = self.item_tool or self.item_area
+        if item:
+            return get_request_reviewers(
+                item.adjustment_request_reviewers, item.facility_managers_can_review_adjustment_requests
+            )
+        return User.objects.filter(is_active=True, is_facility_manager=True)
 
     def apply_adjustment_text(self) -> str:
         result = "Are you sure you want to adjust this charge?"
@@ -5634,13 +5801,15 @@ class AdjustmentRequest(BaseModel):
                     time_errors["new_end"] = _("The new end must be after the current start")
                 if time_errors:
                     raise ValidationError(time_errors)
-            if self.new_quantity == 0:
-                from NEMO.views.customization import AdjustmentRequestsCustomization
+                if self.new_quantity == 0:
+                    from NEMO.views.customization import AdjustmentRequestsCustomization
 
-                message = "The quantity must be greater than zero"
-                if AdjustmentRequestsCustomization.get_bool("adjustment_requests_waive_consumable_withdrawal_enabled"):
-                    message += ", otherwise please request to waive the charge"
-                raise ValidationError({"new_quantity": message})
+                    message = "The quantity must be greater than zero"
+                    if AdjustmentRequestsCustomization.get_bool(
+                        "adjustment_requests_waive_consumable_withdrawal_enabled"
+                    ):
+                        message += ", otherwise please request to waive the charge"
+                    raise ValidationError({"new_quantity": message})
 
     class Meta:
         ordering = ["-creation_time"]
@@ -5975,6 +6144,18 @@ def validate_waive_information(item: BillableItemMixin) -> Dict:
         if not item.waived_on:
             errors["waived_on"] = _("This field is required")
     return errors
+
+
+def get_request_reviewers(reviewers, include_facility_managers: bool) -> QuerySetType[User]:
+    """
+    Returns the active users who can review requests, given the reviewers explicitly set on a tool or area.
+    Facility managers are included when allowed, or when there are no active reviewers.
+    """
+    active_users = User.objects.filter(is_active=True)
+    active_reviewers = active_users.filter(id__in=reviewers.values("id"))
+    if include_facility_managers or not active_reviewers.exists():
+        return active_users.filter(Q(is_facility_manager=True) | Q(id__in=reviewers.values("id")))
+    return active_reviewers
 
 
 def record_remote_many_to_many_changes_and_save(request, obj, form, change, many_to_many_field, save_function_pointer):

@@ -13,52 +13,63 @@ from NEMO.migrations_utils import news_for_version_forward, news_for_version_rev
 
 
 def rebuild_area_tree(apps, schema_editor):
+    alias = schema_editor.connection.alias
     manager = mptt.managers.TreeManager()
     Area = apps.get_model("NEMO", "Area")
     manager.model = Area
     mptt.register(Area, parent_attr="parent_area")
     manager.contribute_to_class(Area, "objects")
-    manager.rebuild()
+    manager.db_manager(alias).rebuild()
 
 
 def copy_badge_number_data(apps, schema_editor):
+    alias = schema_editor.connection.alias
     User = apps.get_model(settings.AUTH_USER_MODEL)
-    for user in User.objects.all():
+    for user in User.objects.using(alias).all():
         user.badge_number = user.badge_number_tmp
         user.save()
 
 
 def rename_buddy_board_customization(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Customization = apps.get_model("NEMO", "Customization")
     try:
-        buddy_board_desc_old = Customization.objects.get(name="buddy_board_disclaimer")
-        Customization.objects.create(name="buddy_board_description", value=buddy_board_desc_old.value)
+        buddy_board_desc_old = Customization.objects.using(alias).get(name="buddy_board_disclaimer")
+        Customization.objects.using(alias).create(name="buddy_board_description", value=buddy_board_desc_old.value)
         buddy_board_desc_old.delete()
     except:
         pass
 
 
 def migrate_exceptions_to_closures(apps, schema_editor):
+    alias = schema_editor.connection.alias
     Closure = apps.get_model("NEMO", "Closure")
     ClosureTime = apps.get_model("NEMO", "ClosureTime")
     try:
-        for closure in Closure.objects.all():
-            ClosureTime.objects.create(closure=closure, start_time=closure.start_time, end_time=closure.end_time)
+        for closure in Closure.objects.using(alias).all():
+            ClosureTime.objects.using(alias).create(
+                closure=closure, start_time=closure.start_time, end_time=closure.end_time
+            )
     except:
         pass
 
 
 def migrate_staff_availability_categories(apps, schema_editor):
+    alias = schema_editor.connection.alias
     # We are creating new staff availability categories based on the previous char fields and setting them
     StaffAvailability = apps.get_model("NEMO", "StaffAvailability")
     StaffAvailabilityCategory = apps.get_model("NEMO", "StaffAvailabilityCategory")
     categories = list(
-        set(list(StaffAvailability.objects.filter(category__isnull=False).values_list("category", flat=True)))
+        set(
+            list(
+                StaffAvailability.objects.using(alias).filter(category__isnull=False).values_list("category", flat=True)
+            )
+        )
     )
     categories.sort()
-    for staff_availability in StaffAvailability.objects.all():
+    for staff_availability in StaffAvailability.objects.using(alias).all():
         if staff_availability.category:
-            category, created = StaffAvailabilityCategory.objects.get_or_create(
+            category, created = StaffAvailabilityCategory.objects.using(alias).get_or_create(
                 name=staff_availability.category, display_order=categories.index(staff_availability.category)
             )
             staff_availability.category_link = category

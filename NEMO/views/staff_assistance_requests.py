@@ -146,6 +146,12 @@ def staff_assistance_request_reply(request, request_id):
 
     staff_assistance_request = get_object_or_404(StaffAssistanceRequest, id=request_id)
     user: User = request.user
+
+    if not user.is_staff and staff_assistance_request.user != user:
+        return HttpResponseBadRequest(
+            "You are not allowed to reply to a request if you are not staff or you didn't create it."
+        )
+
     message_content = request.POST["reply_content"]
     expiration = timezone.now() + timedelta(days=30)  # 30 days for adjustment requests replies to expire
 

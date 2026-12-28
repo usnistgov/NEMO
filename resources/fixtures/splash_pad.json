@@ -483,7 +483,7 @@
       "category": null,
       "quantity": 10,
       "reusable": false,
-      "visible": true,
+      "visible": 1,
       "reminder_threshold": 5,
       "reminder_email": "service@nautilus.com",
       "reminder_threshold_reached": false
@@ -497,7 +497,7 @@
       "category": null,
       "quantity": 0,
       "reusable": false,
-      "visible": true,
+      "visible": 1,
       "reminder_threshold": 5,
       "reminder_email": "service@nautilus.com",
       "reminder_threshold_reached": false
@@ -511,7 +511,7 @@
       "category": 1,
       "quantity": 10,
       "reusable": true,
-      "visible": true,
+      "visible": 1,
       "reminder_threshold": null,
       "reminder_email": null,
       "reminder_threshold_reached": false
@@ -525,7 +525,7 @@
       "category": 1,
       "quantity": 10,
       "reusable": true,
-      "visible": true,
+      "visible": 1,
       "reminder_threshold": null,
       "reminder_email": null,
       "reminder_threshold_reached": false
@@ -539,7 +539,7 @@
       "category": 2,
       "quantity": 200,
       "reusable": true,
-      "visible": true,
+      "visible": 1,
       "reminder_threshold": null,
       "reminder_email": null,
       "reminder_threshold_reached": false
@@ -2142,7 +2142,7 @@
       "staff_member": [
         "captain"
       ],
-      "visible": true,
+      "visible": 1,
       "category": [
         "Staff"
       ],
@@ -2164,7 +2164,7 @@
       "staff_member": [
         "professor"
       ],
-      "visible": true,
+      "visible": 1,
       "category": [
         "Night shift"
       ],
@@ -2344,7 +2344,7 @@
     "fields": {
       "name": "Sinter",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": null,
       "_serial": null,
       "_image": "",
@@ -2391,7 +2391,7 @@
     "fields": {
       "name": "PECVD",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "Plasma-enhanced chemical vapor deposition (PECVD) is a chemical vapor deposition process used to deposit thin films from a gas state (vapor) to a solid state on a substrate. <br>\r\nChemical reactions are involved in the process, which occur after creation of a plasma of the reacting gases. <br><br>\r\n\r\nThe plasma is generally created by radio frequency (RF) (alternating current (AC)) frequency or direct current (DC) discharge between two electrodes, the space between which is filled with the reacting gases.",
       "_serial": "21gh3123g12j31h",
       "_image": "tool_images/pecvd.jpeg",
@@ -2438,7 +2438,7 @@
     "fields": {
       "name": "Dicing saw",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "The Disco DAD-341 dicing saw is used to cut multi-device substrates into individual chips. The system can accommodate substrates up to 4 mm thick and supports sizes ranging from 200 mm diameter wafers down to small pieces.",
       "_serial": null,
       "_image": "tool_images/dicing_saw.png",
@@ -2485,7 +2485,7 @@
     "fields": {
       "name": "Atomic Layer Deposition",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2529,7 +2529,7 @@
     "fields": {
       "name": "Unaxis Deep Si Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2573,7 +2573,7 @@
     "fields": {
       "name": "XeF2 Silicon Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2617,7 +2617,7 @@
     "fields": {
       "name": "Microwave Asher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2661,7 +2661,7 @@
     "fields": {
       "name": "Ion Mill",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2705,7 +2705,7 @@
     "fields": {
       "name": "Unaxis ICP Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2750,7 +2750,7 @@
     "fields": {
       "name": "ZEISS FESEM",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2795,7 +2795,7 @@
     "fields": {
       "name": "TITAN TEM",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2840,7 +2840,7 @@
     "fields": {
       "name": "Veeco AFM",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2885,7 +2885,7 @@
     "fields": {
       "name": "FEI FIB 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2930,7 +2930,7 @@
     "fields": {
       "name": "FEI FIB 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -2975,7 +2975,7 @@
     "fields": {
       "name": "JEOL E-beam",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3020,7 +3020,7 @@
     "fields": {
       "name": "ASML Stepper",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3065,7 +3065,7 @@
     "fields": {
       "name": "SussMA6",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3110,7 +3110,7 @@
     "fields": {
       "name": "SussMA8",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3155,7 +3155,7 @@
     "fields": {
       "name": "HMDS Prime",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3200,7 +3200,7 @@
     "fields": {
       "name": "Hotplate 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3245,7 +3245,7 @@
     "fields": {
       "name": "Hotplate 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3290,7 +3290,7 @@
     "fields": {
       "name": "Vac Oven 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3335,7 +3335,7 @@
     "fields": {
       "name": "Vac Oven 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3380,7 +3380,7 @@
     "fields": {
       "name": "Vac Oven 3",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3425,7 +3425,7 @@
     "fields": {
       "name": "Laser Mask Writer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3470,7 +3470,7 @@
     "fields": {
       "name": "Nano-imprinter",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3515,7 +3515,7 @@
     "fields": {
       "name": "Gold Wire Bonder",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3560,7 +3560,7 @@
     "fields": {
       "name": "Film Stress",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3605,7 +3605,7 @@
     "fields": {
       "name": "Goniometer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3650,7 +3650,7 @@
     "fields": {
       "name": "Ellipsometer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3695,7 +3695,7 @@
     "fields": {
       "name": "Dektak XT 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3740,7 +3740,7 @@
     "fields": {
       "name": "Sputter B104 Left",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3785,7 +3785,7 @@
     "fields": {
       "name": "Sputter B104 Right",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3830,7 +3830,7 @@
     "fields": {
       "name": "Parylene Deposition",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3875,7 +3875,7 @@
     "fields": {
       "name": "Wafer Bonder",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3920,7 +3920,7 @@
     "fields": {
       "name": "Critical Point Dryer 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -3965,7 +3965,7 @@
     "fields": {
       "name": "Critical Point Dryer 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4010,7 +4010,7 @@
     "fields": {
       "name": "CMP",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4055,7 +4055,7 @@
     "fields": {
       "name": "B101 RCA Bench",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4100,7 +4100,7 @@
     "fields": {
       "name": "B101 Hot Phos Bench",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4145,7 +4145,7 @@
     "fields": {
       "name": "B101 KOH Bench",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4190,7 +4190,7 @@
     "fields": {
       "name": "B101 Solvent Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4235,7 +4235,7 @@
     "fields": {
       "name": "B102 Acid Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4280,7 +4280,7 @@
     "fields": {
       "name": "A103 Photomask Bench",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4325,7 +4325,7 @@
     "fields": {
       "name": "ASML Design Station",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4370,7 +4370,7 @@
     "fields": {
       "name": "Metal Liftoff",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4415,7 +4415,7 @@
     "fields": {
       "name": "Parametric Test",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4460,7 +4460,7 @@
     "fields": {
       "name": "B102 Spin Rinse Dryer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4505,7 +4505,7 @@
     "fields": {
       "name": "XRD",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4550,7 +4550,7 @@
     "fields": {
       "name": "Asylum AFM",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4595,7 +4595,7 @@
     "fields": {
       "name": "Aluminum Wire Bonder",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4640,7 +4640,7 @@
     "fields": {
       "name": "Flip Chip Bonder",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4685,7 +4685,7 @@
     "fields": {
       "name": "Bruker AFM",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4730,7 +4730,7 @@
     "fields": {
       "name": "B101 Spin Rinse Dryer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4775,7 +4775,7 @@
     "fields": {
       "name": "SPTS HF Vapor Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4820,7 +4820,7 @@
     "fields": {
       "name": "Wyatt DLS",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4865,7 +4865,7 @@
     "fields": {
       "name": "NanoMill",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4910,7 +4910,7 @@
     "fields": {
       "name": "SPTS Deep Si Etch",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -4955,7 +4955,7 @@
     "fields": {
       "name": "JEOL E-beam Cleanroom",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5000,7 +5000,7 @@
     "fields": {
       "name": "Filmetrics F40-UV",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5045,7 +5045,7 @@
     "fields": {
       "name": "NanoSpec",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5090,7 +5090,7 @@
     "fields": {
       "name": "Jandel 4pt Probe",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5135,7 +5135,7 @@
     "fields": {
       "name": "4Wave Cluster Sputter",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5179,7 +5179,7 @@
     "fields": {
       "name": "Suss Resist Coater",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5224,7 +5224,7 @@
     "fields": {
       "name": "Suss Resist Developer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5269,7 +5269,7 @@
     "fields": {
       "name": "Downstream Asher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5314,7 +5314,7 @@
     "fields": {
       "name": "Four Dimensions 4pt Probe",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5359,7 +5359,7 @@
     "fields": {
       "name": "Dektak XT 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5404,7 +5404,7 @@
     "fields": {
       "name": "Leica EM GP",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5449,7 +5449,7 @@
     "fields": {
       "name": "PDMS Spin Coater",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5494,7 +5494,7 @@
     "fields": {
       "name": "PDMS Mixer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5539,7 +5539,7 @@
     "fields": {
       "name": "PDMS Plasma Bonder",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5584,7 +5584,7 @@
     "fields": {
       "name": "PDMS Curing Oven 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5629,7 +5629,7 @@
     "fields": {
       "name": "PDMS Puncher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5674,7 +5674,7 @@
     "fields": {
       "name": "Microfluidic Test Station",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5719,7 +5719,7 @@
     "fields": {
       "name": "Silanization Oven",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5764,7 +5764,7 @@
     "fields": {
       "name": "PDMS Curing Oven 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5809,7 +5809,7 @@
     "fields": {
       "name": "AnnealSys RTA",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5854,7 +5854,7 @@
     "fields": {
       "name": "SSEC Piranha 1",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5899,7 +5899,7 @@
     "fields": {
       "name": "SSEC Piranha 2",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5944,7 +5944,7 @@
     "fields": {
       "name": "SSEC RCA",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -5989,7 +5989,7 @@
     "fields": {
       "name": "Hall Effect Measurement",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6034,7 +6034,7 @@
     "fields": {
       "name": "Nano Enclosure",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6079,7 +6079,7 @@
     "fields": {
       "name": "DUV Resist Stabilizer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6124,7 +6124,7 @@
     "fields": {
       "name": "MLA 150",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6169,7 +6169,7 @@
     "fields": {
       "name": "Nitrogen Oven",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6214,7 +6214,7 @@
     "fields": {
       "name": "Wafer Cleaner",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6259,7 +6259,7 @@
     "fields": {
       "name": "Mercury Probe",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6304,7 +6304,7 @@
     "fields": {
       "name": "Dynatex GSX Scribe and Break",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6349,7 +6349,7 @@
     "fields": {
       "name": "RHL Tube 1 Oxide",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6394,7 +6394,7 @@
     "fields": {
       "name": "RHL Tube 2 Anneal",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6439,7 +6439,7 @@
     "fields": {
       "name": "RHL Tube 3 Nitride",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6484,7 +6484,7 @@
     "fields": {
       "name": "RHL Tube 4 Poly",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6529,7 +6529,7 @@
     "fields": {
       "name": "LHL Tube 1 Oxide",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6574,7 +6574,7 @@
     "fields": {
       "name": "LHL Tube 2 Anneal",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6619,7 +6619,7 @@
     "fields": {
       "name": "LHL Tube 3 Nitride",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6664,7 +6664,7 @@
     "fields": {
       "name": "Sensofar Optical Profilometer",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6709,7 +6709,7 @@
     "fields": {
       "name": "Glow Discharge",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6754,7 +6754,7 @@
     "fields": {
       "name": "Thermal Thin-Al Evaporator",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6799,7 +6799,7 @@
     "fields": {
       "name": "LHL Tube 4 LTO",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6844,7 +6844,7 @@
     "fields": {
       "name": "A102 Spinner Left",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6889,7 +6889,7 @@
     "fields": {
       "name": "A102 Spinner Right",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6934,7 +6934,7 @@
     "fields": {
       "name": "A102 Spinner Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -6979,7 +6979,7 @@
     "fields": {
       "name": "A102 Develop Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7024,7 +7024,7 @@
     "fields": {
       "name": "A103 Spinner Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7069,7 +7069,7 @@
     "fields": {
       "name": "A103 Develop Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7114,7 +7114,7 @@
     "fields": {
       "name": "A103 Spinner Left",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7159,7 +7159,7 @@
     "fields": {
       "name": "A103 Spinner Right",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7204,7 +7204,7 @@
     "fields": {
       "name": "A104 EBL Spinner Left",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7249,7 +7249,7 @@
     "fields": {
       "name": "A104 EBL Spinner Right",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7294,7 +7294,7 @@
     "fields": {
       "name": "A104 EBL Spinner Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7339,7 +7339,7 @@
     "fields": {
       "name": "A104 EBL Develop Hood Left",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7384,7 +7384,7 @@
     "fields": {
       "name": "A104 EBL Develop Hood Right",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7429,7 +7429,7 @@
     "fields": {
       "name": "B102 Furnace RCA Clean",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7474,7 +7474,7 @@
     "fields": {
       "name": "Filmetrics F50-UV Mapping",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7519,7 +7519,7 @@
     "fields": {
       "name": "A105 Develop Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7564,7 +7564,7 @@
     "fields": {
       "name": "A105 Solvent Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7609,7 +7609,7 @@
     "fields": {
       "name": "A106 Base Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7654,7 +7654,7 @@
     "fields": {
       "name": "A101 Leica MZ7",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7699,7 +7699,7 @@
     "fields": {
       "name": "A101 Busch & Lomb",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7744,7 +7744,7 @@
     "fields": {
       "name": "A102 Nikon MM-800",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7789,7 +7789,7 @@
     "fields": {
       "name": "A103 Nikon L200",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7834,7 +7834,7 @@
     "fields": {
       "name": "A105 Nikon L200",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7879,7 +7879,7 @@
     "fields": {
       "name": "B107 Nikon L200",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7924,7 +7924,7 @@
     "fields": {
       "name": "B107 Nikon SMZ1500",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -7969,7 +7969,7 @@
     "fields": {
       "name": "B101 Acid Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8014,7 +8014,7 @@
     "fields": {
       "name": "B102 Solvent Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8059,7 +8059,7 @@
     "fields": {
       "name": "B104 Solvent Hood",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8104,7 +8104,7 @@
     "fields": {
       "name": "790 RIE Middle",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8149,7 +8149,7 @@
     "fields": {
       "name": "790 RIE Right",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8194,7 +8194,7 @@
     "fields": {
       "name": "790 RIE Nitride Left",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8239,7 +8239,7 @@
     "fields": {
       "name": "E-Beam and Thermal Evaporator",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8284,7 +8284,7 @@
     "fields": {
       "name": "E-Beam Evaporator",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8329,7 +8329,7 @@
     "fields": {
       "name": "Oxford Metal Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8374,7 +8374,7 @@
     "fields": {
       "name": "Oxford Silicon Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8419,7 +8419,7 @@
     "fields": {
       "name": "Oxford III-V Etcher",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",
@@ -8464,7 +8464,7 @@
     "fields": {
       "name": "Gemini 500 FESEM",
       "parent_tool": null,
-      "visible": true,
+      "visible": 1,
       "_description": "",
       "_serial": "",
       "_image": "",

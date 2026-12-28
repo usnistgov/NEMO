@@ -223,6 +223,14 @@
                     </label>
                     <label style="padding-right: 20px;">
                         <input type="checkbox"
+                               id="calendar_my_projects"
+                               name="calendar_my_projects"
+                               {% if calendar_my_projects %}checked{% endif %}
+                               value="enabled">
+                        Enable my projects options (for project/account managers)
+                    </label>
+                    <label style="padding-right: 20px;">
+                        <input type="checkbox"
                                id="calendar_qualified_tools"
                                name="calendar_qualified_tools"
                                {% if calendar_qualified_tools %}checked{% endif %}
@@ -236,6 +244,20 @@
                                {% if calendar_tool_category_filter %}checked{% endif %}
                                value="enabled">
                         Show tool category filter (calendar and tool control)
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="control-label col-md-3">Reservation titles</label>
+            <div class="col-md-9">
+                <div class="checkbox">
+                    <label>
+                        <input type="checkbox"
+                               name="calendar_show_reservation_titles"
+                               {% if calendar_show_reservation_titles == 'enabled' %}checked{% endif %}
+                               value="enabled">
+                        Show reservation titles and usernames to all users on the calendar and reservation details
                     </label>
                 </div>
             </div>

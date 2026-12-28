@@ -1,8 +1,10 @@
+from datetime import date
+
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
 
-from NEMO.models import User
+from NEMO.models import Area, PhysicalAccessLevel, Qualification, Tool, User
 from NEMO.tests.test_utilities import NEMOTestCaseMixin
 
 request_content_type = "application/json"
@@ -109,3 +111,26 @@ class RestCRUDTestCase(NEMOTestCaseMixin, TestCase):
         response = self.client.delete(delete_url, follow=True)
         self.assertEqual(response.status_code, 204)
         self.assertRaises(User.DoesNotExist, User.objects.get, username="jdoe")
+
+    def test_expand_user_qualifications_and_access_levels(self):
+        user = self.login_as_user()
+        user.user_permissions.add(Permission.objects.get(codename="view_user"))
+        tool = Tool.objects.create(name="Test tool", _category="Test", _location="Here", _primary_owner=user)
+        Qualification.objects.create(user=user, tool=tool, qualified_on=date(2026, 3, 4))
+        area = Area.objects.create(name="Test area")
+        level = PhysicalAccessLevel.objects.create(
+            name="Test level", area=area, schedule=PhysicalAccessLevel.Schedule.ALWAYS
+        )
+        user.physical_access_levels.add(level)
+        url = reverse("user-detail", args=[user.id])
+        # Ids by default
+        data = self.client.get(url).json()
+        self.assertEqual((data["qualifications"], data["physical_access_levels"]), ([tool.id], [level.id]))
+        data = self.client.get(url, {"expand": "qualifications,physical_access_levels"}).json()
+        qualification = data["qualifications"][0]
+        self.assertEqual((qualification["tool"], qualification["qualified_on"]), (tool.id, "2026-03-04"))
+        self.assertEqual(data["physical_access_levels"][0]["name"], "Test level")
+        # Nested
+        data = self.client.get(url, {"expand": "qualifications.tool,physical_access_levels.area"}).json()
+        self.assertEqual(data["qualifications"][0]["tool"]["name"], "Test tool")
+        self.assertEqual(data["physical_access_levels"][0]["area"]["name"], "Test area")

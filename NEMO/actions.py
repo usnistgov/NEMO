@@ -117,7 +117,7 @@ def duplicate_tool_configuration(model_admin, request, queryset):
                 old_qualified_users = User.objects.filter(qualifications__id=tool.pk).distinct()
                 new_tool = new_model_copy(tool)
                 new_tool.interlock = None
-                new_tool.visible = False
+                new_tool.visible = Tool.Visibility.HIDDEN
                 new_tool.operational = False
                 new_tool.name = new_name
                 new_tool.image = None

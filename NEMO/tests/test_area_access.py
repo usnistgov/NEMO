@@ -357,7 +357,7 @@ class SelfLoginAreaAccessTestCase(NEMOTestCaseMixin, TestCase):
         self.assertTrue(record[0].end is None)
         # logout
         ApplicationCustomization.set(name="self_log_out", value="enabled")
-        self.client.get(reverse("self_log_out", kwargs={"user_id": staff.id}), follow=True)
+        self.client.get(reverse("self_log_out"), follow=True)
         self.assertTrue(record[0].end is not None)
         # now undo access and try explicitly
         access.allow_staff_access = False
@@ -369,6 +369,42 @@ class SelfLoginAreaAccessTestCase(NEMOTestCaseMixin, TestCase):
         staff.save()
         self.client.post(reverse("self_log_in"), data={"area": area.id, "project": project.id}, follow=True)
         self.assertTrue(AreaAccessRecord.objects.filter(area=area, customer=staff, end__isnull=True).exists())
+
+
+class SelfLogoutAreaAccessTestCase(NEMOTestCaseMixin, TestCase):
+    def setUp(self):
+        self.user, self.project = create_user_and_project()
+        self.area = Area.objects.create(name="Cleanroom")
+        self.record = AreaAccessRecord.objects.create(
+            area=self.area, customer=self.user, project=self.project, start=timezone.now()
+        )
+        self.url = reverse("self_log_out")
+
+    def test_cannot_log_out_another_user(self):
+        ApplicationCustomization.set(name="self_log_out", value="enabled")
+        attacker = self.login_as_user()
+        attacker_record = AreaAccessRecord.objects.create(
+            area=self.area, customer=attacker, project=self.project, start=timezone.now()
+        )
+        response = self.client.get(f"{self.url}{self.user.id}/")
+        self.assertEqual(response.status_code, 404)
+        response = self.client.get(self.url, {"user_id": self.user.id})
+        self.assertRedirects(response, reverse("landing"), fetch_redirect_response=False)
+        self.record.refresh_from_db()
+        attacker_record.refresh_from_db()
+        self.assertIsNone(self.record.end)
+        self.assertIsNotNone(attacker_record.end)
+
+    def test_self_logout_requires_customization(self):
+        self.login_as(self.user)
+        self.client.get(self.url)
+        self.record.refresh_from_db()
+        self.assertIsNone(self.record.end)
+        ApplicationCustomization.set(name="self_log_out", value="enabled")
+        response = self.client.get(self.url)
+        self.assertRedirects(response, reverse("landing"), fetch_redirect_response=False)
+        self.record.refresh_from_db()
+        self.assertIsNotNone(self.record.end)
 
 
 class NewAreaAccessTestCase(NEMOTestCaseMixin, TestCase):
