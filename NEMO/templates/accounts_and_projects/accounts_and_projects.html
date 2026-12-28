@@ -153,7 +153,7 @@
                                             {% for manager in project.manager_set.all %}
                                                 <span class="text-nowrap"><a href="javascript:remove_manager('project', '{{ project.id }}', '{{ manager.id }}')"
    class="grey hover-black"
-   title="Remove {{ manager.get_name }} as manager"><span class="glyphicon glyphicon-remove-circle"></span></a> {{ manager.get_name }}</span>
+   title="Remove {{ manager.get_name }} as {{ project_manager_name }}"><span class="glyphicon glyphicon-remove-circle"></span></a> {{ manager.get_name }}</span>
                                                 {% if not forloop.last %}<br>{% endif %}
                                             {% endfor %}
                                         </div>
@@ -220,13 +220,17 @@
                 let identifier = search_input.data('identifier');
                 let user_id = search_selection.id;
                 const url = "{% url 'add_or_remove_manager_from_account_project' 'add' 'account' '999' %}".replace('/account/', '/'+kind+'/').replace('999', identifier);
-                ajax_post(url, {user_id: [user_id]}, function (response){update_manager_list(kind, identifier, response.managers);}, ajax_failure_callback("Failed to add manager to "+kind));
+                ajax_post(url, {user_id: [user_id]}, function (response){update_manager_list(kind, identifier, response.managers);}, ajax_failure_callback("Failed to add "+get_manager_title(kind)+" to "+kind));
                 search_input.typeahead('val', '');
             }
             function remove_manager(kind, identifier, user_id)
             {
                 const url = "{% url 'add_or_remove_manager_from_account_project' 'remove' 'account' '999' %}".replace('/account/', '/'+kind+'/').replace('999', identifier);
-                ajax_post(url, {user_id: [user_id]}, function (response){update_manager_list(kind, identifier, response.managers);}, ajax_failure_callback("Failed to remove manager to "+kind));
+                ajax_post(url, {user_id: [user_id]}, function (response){update_manager_list(kind, identifier, response.managers);}, ajax_failure_callback("Failed to remove "+get_manager_title(kind)+" from "+kind));
+            }
+            function get_manager_title(kind)
+            {
+                return kind === "project" ? "{{ project_manager_name|force_escape|escapejs }}" : "manager";
             }
             function update_manager_list(kind, identifier, manager_dict)
             {
@@ -235,7 +239,7 @@
                 $.each(manager_dict, (manager_id, manager_name) =>
                 {
                     const remove_button = `
-                        <a href="javascript:remove_manager('${kind}', '${identifier}', '${manager_id}')" class="grey hover-black" title="Remove ${manager_name} as manager">
+                        <a href="javascript:remove_manager('${kind}', '${identifier}', '${manager_id}')" class="grey hover-black" title="Remove ${manager_name} as ${get_manager_title(kind)}">
                             <span class="glyphicon glyphicon-remove-circle"></span>
                         </a>
                     `;
