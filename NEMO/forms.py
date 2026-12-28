@@ -10,6 +10,7 @@ from django.forms import (
     CharField,
     ChoiceField,
     DateField,
+    DateInput,
     Form,
     ImageField,
     IntegerField,
@@ -82,6 +83,67 @@ class UserForm(ModelForm):
             "preferences",
             "qualifications",
         ]
+
+    # many-to-many field name -> name of the foreign key on its through model
+    completion_date_fields = {"safety_trainings": "safety_training", "onboarding_phases": "onboarding_phase"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Add an optional completion date field for each safety training and onboarding phase
+        for field_name, item_name in self.completion_date_fields.items():
+            dates = {}
+            if self.instance.pk:
+                through = getattr(User, field_name).through
+                dates = dict(
+                    through.objects.filter(user=self.instance).values_list(f"{item_name}_id", "completion_date")
+                )
+            for item in self.fields[field_name].queryset:
+                self.fields[self.completion_date_name(field_name, item)] = DateField(
+                    required=False,
+                    initial=dates.get(item.pk),
+                    label=f"{item} completion date",
+                    widget=DateInput(
+                        attrs={
+                            "class": "form-control completion-date",
+                            "autocomplete": "off",
+                            "placeholder": "Completion date",
+                            "aria-label": f"{item} completion date",
+                        }
+                    ),
+                )
+
+    @staticmethod
+    def completion_date_name(field_name, item) -> str:
+        return f"{field_name}_completion_date_{item.pk}"
+
+    def _checklist(self, field_name):
+        selected = {str(getattr(value, "pk", value)) for value in self[field_name].value() or []}
+        return [
+            {
+                "item": item,
+                "checked": str(item.pk) in selected,
+                "completion_date": self[self.completion_date_name(field_name, item)],
+            }
+            for item in self.fields[field_name].queryset
+        ]
+
+    def safety_trainings_checklist(self):
+        return self._checklist("safety_trainings")
+
+    def onboarding_phases_checklist(self):
+        return self._checklist("onboarding_phases")
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        for field_name, item_name in self.completion_date_fields.items():
+            through = getattr(User, field_name).through
+            for item in self.cleaned_data[field_name]:
+                date_name = self.completion_date_name(field_name, item)
+                # Leave the existing date alone if it wasn't submitted at all
+                if self.add_prefix(date_name) in self.data:
+                    through.objects.filter(user=self.instance, **{item_name: item}).update(
+                        completion_date=self.cleaned_data[date_name]
+                    )
 
 
 class ProjectForm(ModelForm):

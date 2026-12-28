@@ -464,6 +464,10 @@ def get_profile_dictionary(user_id) -> dict:
         "user_profile": user,
         "safety_trainings": SafetyTraining.objects.all(),
         "onboarding_phases": OnboardingPhase.objects.all(),
+        "safety_training_dates": dict(user.usersafetytraining_set.values_list("safety_training_id", "completion_date")),
+        "onboarding_phase_dates": dict(
+            user.useronboardingphase_set.values_list("onboarding_phase_id", "completion_date")
+        ),
         "projects": Project.objects.filter(active=True, account__active=True),
     }
 

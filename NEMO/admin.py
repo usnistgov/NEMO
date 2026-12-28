@@ -132,7 +132,9 @@ from NEMO.models import (
     UserKnowledgeBaseCategory,
     UserKnowledgeBaseItem,
     UserKnowledgeBaseItemDocuments,
+    UserOnboardingPhase,
     UserPreferences,
+    UserSafetyTraining,
     UserType,
     record_active_state,
     record_local_many_to_many_changes,
@@ -1638,10 +1640,36 @@ class UserDocumentsInline(DocumentModelAdmin):
     model = UserDocuments
 
 
+class UserChecklistInline(admin.TabularInline):
+    """These are part of the user's information, so rely on the user permissions rather than the through model's"""
+
+    extra = 0
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.view_user") or request.user.has_perm("NEMO.change_user")
+
+    def has_add_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.change_user" if obj else "NEMO.add_user")
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.change_user")
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.has_perm("NEMO.change_user")
+
+
+class UserOnboardingPhaseInline(UserChecklistInline):
+    model = UserOnboardingPhase
+
+
+class UserSafetyTrainingInline(UserChecklistInline):
+    model = UserSafetyTraining
+
+
 @register(User)
 class UserAdmin(admin.ModelAdmin):
     form = UserAdminForm
-    inlines = [UserDocumentsInline]
+    inlines = [UserOnboardingPhaseInline, UserSafetyTrainingInline, UserDocumentsInline]
     filter_horizontal = (
         "groups",
         "user_permissions",
@@ -1650,8 +1678,6 @@ class UserAdmin(admin.ModelAdmin):
         "managed_accounts",
         "managed_users",
         "physical_access_levels",
-        "onboarding_phases",
-        "safety_trainings",
     )
     fieldsets = (
         (
@@ -1694,15 +1720,6 @@ class UserAdmin(admin.ModelAdmin):
                     "managed_projects",
                     "managed_accounts",
                     "managed_users",
-                )
-            },
-        ),
-        (
-            "Other information",
-            {
-                "fields": (
-                    "onboarding_phases",
-                    "safety_trainings",
                 )
             },
         ),

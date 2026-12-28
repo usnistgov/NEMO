@@ -43,6 +43,7 @@ from NEMO.models import (
     InterlockCard,
     InterlockCardCategory,
     MembershipHistory,
+    OnboardingPhase,
     PhysicalAccessLevel,
     Project,
     ProjectDiscipline,
@@ -53,6 +54,7 @@ from NEMO.models import (
     ReservationQuestions,
     Resource,
     ResourceCategory,
+    SafetyTraining,
     ScheduledOutage,
     StaffAssistanceRequest,
     StaffCharge,
@@ -71,7 +73,9 @@ from NEMO.models import (
     User,
     UserCalendarToolList,
     UserDocuments,
+    UserOnboardingPhase,
     UserPreferences,
+    UserSafetyTraining,
     UserType,
 )
 
@@ -184,6 +188,13 @@ class UserTypeSerializer(ModelSerializer):
 
 class UserSerializer(FlexFieldsSerializerMixin, ModelSerializer):
     user_documents = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    # Many-to-many fields with a custom through model are read-only by default, so they have to be explicitly declared
+    onboarding_phases = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=OnboardingPhase.objects.all()
+    )
+    safety_trainings = serializers.PrimaryKeyRelatedField(
+        many=True, required=False, queryset=SafetyTraining.objects.all()
+    )
 
     class Meta:
         model = User
@@ -197,6 +208,19 @@ class UserSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             "user_documents": ("NEMO.serializers.UserDocumentSerializer", {"many": True}),
             "user_permissions": ("NEMO.serializers.PermissionSerializer", {"many": True}),
             "type": ("NEMO.serializers.UserTypeSerializer",),
+            "physical_access_levels": ("NEMO.serializers.PhysicalAccessLevelSerializer", {"many": True}),
+            "qualifications": (
+                "NEMO.serializers.QualificationSerializer",
+                {"source": "qualification_set", "many": True},
+            ),
+            "onboarding_phases": (
+                "NEMO.serializers.UserOnboardingPhaseSerializer",
+                {"source": "useronboardingphase_set", "many": True},
+            ),
+            "safety_trainings": (
+                "NEMO.serializers.UserSafetyTrainingSerializer",
+                {"source": "usersafetytraining_set", "many": True},
+            ),
         }
 
     def to_internal_value(self, data):
@@ -206,6 +230,38 @@ class UserSerializer(FlexFieldsSerializerMixin, ModelSerializer):
             data = data.copy()
             data["badge_number"] = None
         return super().to_internal_value(data)
+
+
+class OnboardingPhaseSerializer(ModelSerializer):
+    class Meta:
+        model = OnboardingPhase
+        fields = "__all__"
+
+
+class UserOnboardingPhaseSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    class Meta:
+        model = UserOnboardingPhase
+        fields = "__all__"
+        expandable_fields = {
+            "user": "NEMO.serializers.UserSerializer",
+            "onboarding_phase": "NEMO.serializers.OnboardingPhaseSerializer",
+        }
+
+
+class SafetyTrainingSerializer(ModelSerializer):
+    class Meta:
+        model = SafetyTraining
+        fields = "__all__"
+
+
+class UserSafetyTrainingSerializer(FlexFieldsSerializerMixin, ModelSerializer):
+    class Meta:
+        model = UserSafetyTraining
+        fields = "__all__"
+        expandable_fields = {
+            "user": "NEMO.serializers.UserSerializer",
+            "safety_training": "NEMO.serializers.SafetyTrainingSerializer",
+        }
 
 
 class ProjectDisciplineSerializer(ModelSerializer):

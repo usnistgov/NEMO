@@ -307,6 +307,9 @@
                                         {% for safety_training in safety_trainings %}
                                             <li>
                                                 {{ safety_training }}: <span class="glyphicon {% if safety_training in user_profile.safety_trainings.all %}glyphicon-ok success-highlight{% else %}glyphicon-remove danger-highlight{% endif %}"></span>
+                                                {% with completion_date=safety_training_dates|get_item:safety_training.id %}
+                                                    {% if completion_date %}({{ completion_date|date:"SHORT_DATE_FORMAT" }}){% endif %}
+                                                {% endwith %}
                                             </li>
                                         {% endfor %}
                                     </ul>
@@ -319,6 +322,9 @@
                                         {% for onboarding_phase in onboarding_phases %}
                                             <li>
                                                 {{ onboarding_phase }}: <span class="glyphicon {% if onboarding_phase in user_profile.onboarding_phases.all %}glyphicon-ok success-highlight{% else %}glyphicon-remove danger-highlight{% endif %}"></span>
+                                                {% with completion_date=onboarding_phase_dates|get_item:onboarding_phase.id %}
+                                                    {% if completion_date %}({{ completion_date|date:"SHORT_DATE_FORMAT" }}){% endif %}
+                                                {% endwith %}
                                             </li>
                                         {% endfor %}
                                     </ul>

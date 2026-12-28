@@ -42,6 +42,7 @@ from NEMO.models import (
     InterlockCard,
     InterlockCardCategory,
     MembershipHistory,
+    OnboardingPhase,
     PhysicalAccessLevel,
     Project,
     ProjectDiscipline,
@@ -52,6 +53,7 @@ from NEMO.models import (
     ReservationQuestions,
     Resource,
     ResourceCategory,
+    SafetyTraining,
     ScheduledOutage,
     StaffAssistanceRequest,
     StaffCharge,
@@ -70,7 +72,9 @@ from NEMO.models import (
     UserType,
     UserCalendarToolList,
     UserDocuments,
+    UserOnboardingPhase,
     UserPreferences,
+    UserSafetyTraining,
 )
 from NEMO.rest_pagination import NEMOPageNumberPagination
 from NEMO.serializers import (
@@ -98,6 +102,7 @@ from NEMO.serializers import (
     InterlockCardSerializer,
     InterlockSerializer,
     MembershipHistorySerializer,
+    OnboardingPhaseSerializer,
     PermissionSerializer,
     PhysicalAccessLevelSerializer,
     ProjectDisciplineSerializer,
@@ -109,6 +114,7 @@ from NEMO.serializers import (
     ReservationSerializer,
     ResourceCategorySerializer,
     ResourceSerializer,
+    SafetyTrainingSerializer,
     ScheduledOutageSerializer,
     StaffAssistanceRequestSerializer,
     StaffChargeSerializer,
@@ -127,7 +133,9 @@ from NEMO.serializers import (
     UsageEventSerializer,
     UserCalendarToolListSerializer,
     UserDocumentSerializer,
+    UserOnboardingPhaseSerializer,
     UserPreferenceSerializer,
+    UserSafetyTrainingSerializer,
     UserSerializer,
     UserTypeSerializer,
 )
@@ -301,6 +309,52 @@ class UserViewSet(ModelViewSet):
         "access_expiration": date_filters,
         "physical_access_levels": manykey_filters,
         "projects": manykey_filters,
+    }
+
+
+class OnboardingPhaseViewSet(ModelViewSet):
+    filename = "onboarding_phases"
+    queryset = OnboardingPhase.objects.all()
+    serializer_class = OnboardingPhaseSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "name": string_filters,
+        "display_order": number_filters,
+    }
+
+
+class SafetyTrainingViewSet(ModelViewSet):
+    filename = "safety_trainings"
+    queryset = SafetyTraining.objects.all()
+    serializer_class = SafetyTrainingSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "name": string_filters,
+        "display_order": number_filters,
+    }
+
+
+class UserOnboardingPhaseViewSet(ModelViewSet):
+    filename = "user_onboarding_phases"
+    queryset = UserOnboardingPhase.objects.all()
+    serializer_class = UserOnboardingPhaseSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "user": key_filters,
+        "onboarding_phase": key_filters,
+        "completion_date": date_filters,
+    }
+
+
+class UserSafetyTrainingViewSet(ModelViewSet):
+    filename = "user_safety_trainings"
+    queryset = UserSafetyTraining.objects.all()
+    serializer_class = UserSafetyTrainingSerializer
+    filterset_fields = {
+        "id": key_filters,
+        "user": key_filters,
+        "safety_training": key_filters,
+        "completion_date": date_filters,
     }
 
 

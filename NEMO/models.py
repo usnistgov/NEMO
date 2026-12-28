@@ -788,8 +788,8 @@ class User(BaseModel, PermissionsMixin):
         blank=True,
         help_text="The Active Directory domain that the account resides on",
     )
-    onboarding_phases = models.ManyToManyField(OnboardingPhase, blank=True)
-    safety_trainings = models.ManyToManyField(SafetyTraining, blank=True)
+    onboarding_phases = models.ManyToManyField(OnboardingPhase, blank=True, through="UserOnboardingPhase")
+    safety_trainings = models.ManyToManyField(SafetyTraining, blank=True, through="UserSafetyTraining")
     notes = models.TextField(null=True, blank=True)
 
     # Physical access fields
@@ -1252,6 +1252,40 @@ class User(BaseModel, PermissionsMixin):
 
     def __str__(self):
         return self.get_full_name()
+
+
+class UserSafetyTraining(BaseModel):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    safety_training = models.ForeignKey(SafetyTraining, on_delete=models.CASCADE, db_column="safetytraining_id")
+    completion_date = models.DateField(
+        null=True, blank=True, help_text="The date the user completed this safety training"
+    )
+
+    class Meta:
+        # Same table and columns as the original auto-created many-to-many table
+        db_table = "NEMO_user_safety_trainings"
+        unique_together = ("user", "safety_training")
+        ordering = ["safety_training__display_order", "safety_training__name"]
+
+    def __str__(self):
+        return f"{self.user} - {self.safety_training}"
+
+
+class UserOnboardingPhase(BaseModel):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    onboarding_phase = models.ForeignKey(OnboardingPhase, on_delete=models.CASCADE, db_column="onboardingphase_id")
+    completion_date = models.DateField(
+        null=True, blank=True, help_text="The date the user completed this onboarding phase"
+    )
+
+    class Meta:
+        # Same table and columns as the original auto-created many-to-many table
+        db_table = "NEMO_user_onboarding_phases"
+        unique_together = ("user", "onboarding_phase")
+        ordering = ["onboarding_phase__display_order", "onboarding_phase__name"]
+
+    def __str__(self):
+        return f"{self.user} - {self.onboarding_phase}"
 
 
 class UserDocuments(BaseDocumentModel):
