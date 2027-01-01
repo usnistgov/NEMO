@@ -305,12 +305,37 @@ table > thead > tr.no-border > td, table > thead > tr.no-border > th
 
 .maintenance-task-title
 {
+	font-weight: bold;
 	display: -webkit-box;
-	min-width: 120px;
+	/* Fill the cell without the text influencing the width of the columns above it */
+	width: 0;
+	min-width: 100%;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 3;
 	overflow: hidden;
 	overflow-wrap: anywhere;
+}
+
+/* Each task is a group of two rows: its details, then its title/description */
+.table > tbody.maintenance-task
+{
+	border-top: 1px solid #ddd;
+	cursor: pointer;
+}
+
+.table > tbody.maintenance-task > tr > td
+{
+	border-top: none;
+}
+
+.table > tbody.maintenance-task > tr.maintenance-task-description > td
+{
+	padding-top: 0;
+}
+
+.table > tbody.maintenance-task:hover > tr > td, .table > tbody.maintenance-task.active > tr > td
+{
+	background-color: #f5f5f5;
 }
 
 /* The task list uses the full width until a task is opened */

@@ -61,40 +61,41 @@
                             <th>
                                 <a href="{% url 'maintenance' sort_by='creation_time' %}">Created</a>
                             </th>
-                            <th>
-                                {% if customizations|get_item:"tool_problem_title_enabled" == "enabled" %}
-                                    Title/Description
-                                {% else %}
-                                    Description
-                                {% endif %}
-                            </th>
                         </tr>
                     </thead>
                     {% for task in pending_tasks %}
-                        <tr onclick="pending_task_details(this, '{% url 'task_details' task.id %}')"
-                            data-task-id="{{ task.id }}">
-                            <td>{{ task.id }}</td>
-                            <td>{{ task.get_urgency_display }}</td>
-                            <td>
-                                {% if task.force_shutdown %}
-                                    <span class="glyphicon glyphicon-fire danger-highlight"></span>
-                                {% else %}
-                                    <span class="glyphicon glyphicon-wrench warning-highlight"></span>
-                                {% endif %}
-                            </td>
-                            <td>{{ task.tool.name }}</td>
-                            <td>{{ task.tool.category }}</td>
-                            <td>{{ task.problem_category|default_if_none:"" }}</td>
-                            <td>
-                                {% if task.last_updated and task.last_updated_by %}
-                                    {{ task.last_updated|naturaltime }} by {{ task.last_updated_by.first_name }}
-                                {% endif %}
-                            </td>
-                            <td>{{ task.creation_time|naturaltime }}</td>
-                            <td>
-                                <span class="maintenance-task-title" title="{{ task.title_or_description }}">{{ task.title_or_description|linebreaksbr }}</span>
-                            </td>
-                        </tr>
+                        <tbody class="maintenance-task"
+                               onclick="pending_task_details(this, '{% url 'task_details' task.id %}')"
+                               data-task-id="{{ task.id }}">
+                            <tr>
+                                <td>{{ task.id }}</td>
+                                <td>{{ task.get_urgency_display }}</td>
+                                <td>
+                                    {% if task.force_shutdown %}
+                                        <span class="glyphicon glyphicon-fire danger-highlight"></span>
+                                    {% else %}
+                                        <span class="glyphicon glyphicon-wrench warning-highlight"></span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ task.tool.name }}</td>
+                                <td>{{ task.tool.category }}</td>
+                                <td>{{ task.problem_category|default_if_none:"" }}</td>
+                                <td class="grey">
+                                    {% if task.last_updated and task.last_updated_by %}
+                                        {{ task.last_updated|naturaltime }} by {{ task.last_updated_by.first_name }}
+                                    {% endif %}
+                                </td>
+                                <td class="grey">{{ task.creation_time|naturaltime }}</td>
+                            </tr>
+                            <tr class="maintenance-task-description">
+                                <td></td>
+                                <td colspan="7">
+                                    <div class="maintenance-task-title" title="{{ task.title_or_description|default_if_none:'' }}">
+                                        {{ task.title_or_description|default_if_none:""|linebreaksbr }}
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
                     {% endfor %}
                 </table>
             </div>
@@ -131,36 +132,37 @@
                             <th>Problem category</th>
                             <th>Created</th>
                             <th>Resolved</th>
-                            <th>
-                                {% if customizations|get_item:"tool_problem_title_enabled" == "enabled" %}
-                                    Title/Description
-                                {% else %}
-                                    Description
-                                {% endif %}
-                            </th>
                         </tr>
                     </thead>
                     {% for task in closed_tasks %}
-                        <tr onclick="closed_task_details(this, '{% url 'task_details' task.id %}')"
-                            data-task-id="{{ task.id }}">
-                            <td>{{ task.id }}</td>
-                            <td>{{ task.get_urgency_display }}</td>
-                            <td>
-                                {% if task.force_shutdown %}
-                                    <span class="glyphicon glyphicon-fire danger-highlight"></span>
-                                {% else %}
-                                    <span class="glyphicon glyphicon-wrench warning-highlight"></span>
-                                {% endif %}
-                            </td>
-                            <td>{{ task.tool.name }}</td>
-                            <td>{{ task.tool.category }}</td>
-                            <td>{{ task.problem_category|default_if_none:"" }}</td>
-                            <td>{{ task.creation_time }}</td>
-                            <td>{{ task.resolution_time }}</td>
-                            <td>
-                                <span class="maintenance-task-title" title="{{ task.title_or_description }}">{{ task.title_or_description }}</span>
-                            </td>
-                        </tr>
+                        <tbody class="maintenance-task"
+                               onclick="closed_task_details(this, '{% url 'task_details' task.id %}')"
+                               data-task-id="{{ task.id }}">
+                            <tr>
+                                <td>{{ task.id }}</td>
+                                <td>{{ task.get_urgency_display }}</td>
+                                <td>
+                                    {% if task.force_shutdown %}
+                                        <span class="glyphicon glyphicon-fire danger-highlight"></span>
+                                    {% else %}
+                                        <span class="glyphicon glyphicon-wrench warning-highlight"></span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ task.tool.name }}</td>
+                                <td>{{ task.tool.category }}</td>
+                                <td>{{ task.problem_category|default_if_none:"" }}</td>
+                                <td class="grey">{{ task.creation_time }}</td>
+                                <td class="grey">{{ task.resolution_time }}</td>
+                            </tr>
+                            <tr class="maintenance-task-description">
+                                <td></td>
+                                <td colspan="7">
+                                    <div class="maintenance-task-title" title="{{ task.title_or_description|default_if_none:'' }}">
+                                        {{ task.title_or_description|default_if_none:""|linebreaksbr }}
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
                     {% endfor %}
                 </table>
             </div>
@@ -177,7 +179,7 @@
     <script>
 	function pending_task_details(row, url)
 	{
-		$("#pending_tasks tr").removeClass('active');
+		$("#pending_tasks .maintenance-task").removeClass('active');
 		if (row)
 		{
 			$(row).addClass('active');
@@ -189,7 +191,7 @@
 
 	function closed_task_details(row, url)
 	{
-		$("#closed_tasks tr").removeClass('active');
+		$("#closed_tasks .maintenance-task").removeClass('active');
 		if (row)
         {
             $(row).addClass('active');
@@ -211,7 +213,7 @@
 
 	function close_task(tab)
 	{
-		$("#" + tab + "_tasks tr").removeClass('active');
+		$("#" + tab + "_tasks .maintenance-task").removeClass('active');
 		$("#" + tab).removeClass("task-open");
 		$("#" + tab + "_task_details").empty();
 		// Remove the task from the URL so that refreshing or filtering doesn't open it again
@@ -268,7 +270,7 @@
 
 	function save_active_task()
 	{
-		let active_row = $("#pending_tasks tr.active");
+		let active_row = $("#pending_tasks .maintenance-task.active");
 		localStorage['Maintenance page, active task'] = active_row.data('task-id');
 	}
 
@@ -287,7 +289,7 @@
 		let requested_tab = new URLSearchParams(window.location.search).get("tab");
 		if (requested_task && /^\d+$/.test(requested_task))
 		{
-			let row = $("#" + (requested_tab === "closed" ? "closed_tasks" : "pending_tasks") + " tr[data-task-id='" + requested_task + "']");
+			let row = $("#" + (requested_tab === "closed" ? "closed_tasks" : "pending_tasks") + " .maintenance-task[data-task-id='" + requested_task + "']");
             const task_details_url = build_django_url("{% url 'task_details' '999' %}", ['999'], [requested_task]);
 			if (requested_tab === "closed")
             {
@@ -303,7 +305,7 @@
 			let active_row = localStorage['Maintenance page, active task'];
 			if(active_row)
 			{
-				let row = $("#pending_tasks tr[data-task-id='" + active_row + "']");
+				let row = $("#pending_tasks .maintenance-task[data-task-id='" + active_row + "']");
 				row.click();
 			}
 		}
