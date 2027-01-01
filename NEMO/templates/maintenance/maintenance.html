@@ -20,7 +20,8 @@
         </ul>
     </div>
     <div class="tab-content">
-        <div id="pending" class="tab-pane {% if not tab or tab == 'pending' %}active{% endif %}">
+        <div id="pending"
+             class="tab-pane maintenance-pane {% if not tab or tab == 'pending' %}active{% endif %}">
             <div class="split-screen-left-panel">
                 <div class="form-inline" style="margin: 15px;">
                     <label class="form-group control-label text-left" for="tool_category_search_pending">Tool category:</label>
@@ -97,9 +98,16 @@
                     {% endfor %}
                 </table>
             </div>
-            <div id="pending_task_details" class="split-screen-right-panel"></div>
+            <div class="split-screen-right-panel">
+                <button type="button"
+                        class="close maintenance-close-task"
+                        onclick="close_pending_task()"
+                        title="Close task"
+                        aria-label="Close task">&times;</button>
+                <div id="pending_task_details"></div>
+            </div>
         </div>
-        <div id="closed" class="tab-pane {% if tab == 'closed' %}active{% endif %}">
+        <div id="closed" class="tab-pane maintenance-pane {% if tab == 'closed' %}active{% endif %}">
             <div class="split-screen-left-panel">
                 <div class="form-inline" style="margin: 15px;">
                     <label class="form-group control-label text-left" for="tool_category_search_closed">Tool category:</label>
@@ -156,7 +164,14 @@
                     {% endfor %}
                 </table>
             </div>
-            <div id="closed_task_details" class="split-screen-right-panel"></div>
+            <div class="split-screen-right-panel">
+                <button type="button"
+                        class="close maintenance-close-task"
+                        onclick="close_closed_task()"
+                        title="Close task"
+                        aria-label="Close task">&times;</button>
+                <div id="closed_task_details"></div>
+            </div>
         </div>
     </div>
     <script>
@@ -168,6 +183,7 @@
 			$(row).addClass('active');
 			save_active_task();
 		}
+		$("#pending").addClass("task-open");
 		$("#pending_task_details").html("Loading task details...").load(url, undefined, on_pending_task_details_failure);
 	}
 
@@ -178,7 +194,34 @@
         {
             $(row).addClass('active');
         }
+		$("#closed").addClass("task-open");
 		$("#closed_task_details").html("Loading task details...").load(url, undefined, on_closed_task_details_failure);
+	}
+
+	function close_pending_task()
+	{
+		localStorage.removeItem('Maintenance page, active task');
+		close_task("pending");
+	}
+
+	function close_closed_task()
+	{
+		close_task("closed");
+	}
+
+	function close_task(tab)
+	{
+		$("#" + tab + "_tasks tr").removeClass('active');
+		$("#" + tab).removeClass("task-open");
+		$("#" + tab + "_task_details").empty();
+		// Remove the task from the URL so that refreshing or filtering doesn't open it again
+		const this_url = new URL(window.location.href);
+		if (this_url.searchParams.has("task_id"))
+		{
+			this_url.searchParams.delete("task_id");
+			this_url.searchParams.set("tab", tab);
+			window.history.replaceState(null, "", this_url.toString());
+		}
 	}
 
 	function on_pending_task_details_failure(response, status, xml_header_request)

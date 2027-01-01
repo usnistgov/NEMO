@@ -305,11 +305,30 @@ table > thead > tr.no-border > td, table > thead > tr.no-border > th
 
 .maintenance-task-title
 {
-	display: block;
-	max-width: 60vw;
+	display: -webkit-box;
+	min-width: 120px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
+}
+
+/* The task list uses the full width until a task is opened */
+.maintenance-pane:not(.task-open) .split-screen-left-panel
+{
+	width: 100%;
+}
+
+.maintenance-pane:not(.task-open) .split-screen-right-panel
+{
+	display: none;
+}
+
+.maintenance-close-task
+{
+	margin-top: 20px;
+	margin-left: 10px;
+	font-size: 30px;
 }
 
 .split-screen-left-panel
